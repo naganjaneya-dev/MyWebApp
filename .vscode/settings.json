@@ -1,0 +1,10 @@
+{
+    "python.terminal.useEnvFile": true,
+    "remote.restoreForwardedPorts": true,
+    "remote.portsAttributes": {
+        "5173": {
+            "label": "School Management frontend",
+            "onAutoForward": "notify"
+        }
+    }
+}

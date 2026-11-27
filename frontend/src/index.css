@@ -1,0 +1,229 @@
+@import "tailwindcss";
+
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  color-scheme: light;
+  --app-base: #eef3ff;
+  --app-blue: rgba(191, 219, 254, 0.9);
+  --app-lavender: rgba(221, 214, 254, 0.86);
+  --app-mint: rgba(187, 247, 208, 0.68);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--app-base);
+  background-image:
+    radial-gradient(circle at 8% -12%, var(--app-blue) 0, transparent 35rem),
+    radial-gradient(circle at 92% 0, var(--app-mint) 0, transparent 32rem),
+    radial-gradient(circle at 70% 105%, var(--app-lavender) 0, transparent 34rem),
+    linear-gradient(135deg, #f8fbff 0%, var(--app-base) 50%, #f0fdfa 100%);
+  background-attachment: fixed;
+  color: #1e293b;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+#root {
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  text-align: left !important;
+  display: block !important;
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.app-surface {
+  background-color: var(--app-base);
+  background-image:
+    radial-gradient(circle at 8% -12%, var(--app-blue) 0, transparent 35rem),
+    radial-gradient(circle at 92% 0, var(--app-mint) 0, transparent 32rem),
+    radial-gradient(circle at 70% 105%, var(--app-lavender) 0, transparent 34rem),
+    linear-gradient(135deg, #f8fbff 0%, var(--app-base) 50%, #f0fdfa 100%);
+  background-attachment: fixed;
+}
+
+.app-topbar {
+  background-color: rgba(238, 242, 255, 0.84);
+  background-image:
+    linear-gradient(100deg, rgba(224, 231, 255, 0.82), rgba(250, 245, 255, 0.78) 52%, rgba(204, 251, 241, 0.72));
+  backdrop-filter: blur(18px);
+}
+
+.sidebar-surface {
+  background-color: #223158;
+  background-image:
+    radial-gradient(circle at 14% -8%, rgba(99, 102, 241, 0.56) 0, transparent 19rem),
+    radial-gradient(circle at 100% 78%, rgba(45, 212, 191, 0.28) 0, transparent 23rem),
+    linear-gradient(180deg, #263963 0%, #202f55 52%, #1b294a 100%);
+}
+
+.sidebar-brand-surface {
+  background: linear-gradient(100deg, rgba(30, 41, 85, 0.88), rgba(49, 46, 129, 0.7));
+}
+
+.sidebar-footer-surface {
+  background: linear-gradient(110deg, rgba(30, 41, 85, 0.56), rgba(15, 118, 110, 0.34));
+}
+
+.sidebar-user-surface {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.profile-menu-surface {
+  background-color: rgba(246, 245, 255, 0.96);
+  background-image:
+    radial-gradient(circle at 8% 0, rgba(199, 210, 254, 0.72) 0, transparent 15rem),
+    radial-gradient(circle at 100% 100%, rgba(153, 246, 228, 0.58) 0, transparent 16rem),
+    linear-gradient(145deg, #eef2ff 0%, #faf5ff 52%, #ecfeff 100%);
+  backdrop-filter: blur(18px);
+}
+
+.app-surface .fixed.inset-0 {
+  background-color: rgba(30, 41, 89, 0.42) !important;
+  background-image:
+    radial-gradient(circle at 12% 12%, rgba(129, 140, 248, 0.28) 0, transparent 25rem),
+    radial-gradient(circle at 88% 88%, rgba(45, 212, 191, 0.22) 0, transparent 27rem) !important;
+}
+
+.app-surface .fixed.inset-0 > form,
+.app-surface [role='dialog'] {
+  background-color: rgba(248, 249, 255, 0.98) !important;
+  background-image:
+    radial-gradient(circle at 5% 2%, rgba(196, 181, 253, 0.62) 0, transparent 22rem),
+    radial-gradient(circle at 100% 100%, rgba(153, 246, 228, 0.52) 0, transparent 24rem),
+    linear-gradient(145deg, #eef2ff 0%, #fcf8ff 50%, #f0fdfa 100%) !important;
+  border-color: rgba(199, 210, 254, 0.9) !important;
+  box-shadow: 0 28px 70px rgba(30, 41, 89, 0.28) !important;
+}
+
+.app-surface main .bg-white {
+  background-color: rgba(250, 251, 255, 0.9);
+  background-image: linear-gradient(145deg, rgba(238, 242, 255, 0.74), rgba(255, 255, 255, 0.72) 48%, rgba(236, 253, 245, 0.64));
+}
+
+.app-surface main .bg-slate-50 {
+  background-color: rgba(241, 245, 255, 0.8);
+}
+
+.login-surface {
+  background-color: #e9edff;
+  background-image:
+    radial-gradient(circle at 76% 6%, rgba(196, 181, 253, 0.76) 0, transparent 32rem),
+    radial-gradient(circle at 96% 88%, rgba(165, 243, 252, 0.74) 0, transparent 30rem),
+    linear-gradient(135deg, #e9edff 0%, #f8f4ff 48%, #e8fffb 100%);
+}
+
+.login-panel-surface {
+  background-color: #f6f4ff;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(199, 210, 254, 0.72) 0, transparent 22rem),
+    radial-gradient(circle at 92% 92%, rgba(153, 246, 228, 0.62) 0, transparent 23rem),
+    linear-gradient(145deg, #eef2ff 0%, #fbf7ff 52%, #ecfeff 100%);
+  backdrop-filter: blur(18px);
+}
+
+.login-panel-surface input:not([type='checkbox']) {
+  background-color: rgba(255, 255, 255, 0.58);
+}
+
+.login-panel-surface input:not([type='checkbox']):focus {
+  background-color: rgba(255, 255, 255, 0.82);
+}
+
+.auth-card {
+  background-color: rgba(248, 247, 255, 0.86);
+  background-image: linear-gradient(145deg, rgba(224, 231, 255, 0.7), rgba(250, 245, 255, 0.76) 55%, rgba(204, 251, 241, 0.62));
+  backdrop-filter: blur(18px);
+}
+
+@media (max-width: 639px) {
+  .app-surface main {
+    min-width: 0;
+    overflow-x: clip;
+    padding: 1rem;
+  }
+
+  .app-surface .fixed.inset-0 {
+    padding: 0.75rem !important;
+  }
+
+  .app-surface .fixed.inset-0 > form,
+  .app-surface [role='dialog'] {
+    max-width: 100% !important;
+    max-height: calc(100dvh - 1.5rem) !important;
+    padding: 1rem !important;
+    border-radius: 1.25rem !important;
+  }
+
+  .app-surface input,
+  .app-surface select,
+  .app-surface textarea,
+  .app-surface button {
+    max-width: 100%;
+  }
+
+  .app-surface .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .app-surface [role='dialog'] table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-surface .exam-card {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 1rem;
+  }
+
+  .app-surface .exam-card-content {
+    display: contents;
+  }
+
+  .app-surface .exam-card-content > h3,
+  .app-surface .exam-card-content > p {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .app-surface .exam-card-actions,
+  .app-surface .exam-paper-list {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .app-surface .exam-card-actions {
+    grid-row: 4;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid rgb(241 245 249);
+    padding-top: 0.75rem;
+  }
+
+  .app-surface .exam-paper-list {
+    grid-row: 5;
+    margin-top: 0;
+    border-top: 1px solid rgb(241 245 249);
+    padding-top: 0.75rem;
+  }
+
+  .app-surface .exam-paper-list p {
+    overflow-wrap: anywhere;
+    border-radius: 0.75rem;
+    background: rgb(248 250 252);
+    padding: 0.625rem 0.75rem;
+    line-height: 1.45;
+  }
+}

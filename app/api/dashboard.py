@@ -1,0 +1,632 @@
+from datetime import date, datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.dependencies import get_current_user
+from app.api.students import _school_id_for_user
+from app.schemas.dashboard import DashboardSummary
+
+
+router = APIRouter(
+    prefix="/dashboard",
+    tags=["Dashboard"],
+)
+
+
+def _one(db: Session, query: str, params: dict | None = None) -> dict:
+    return dict(db.execute(text(query), params or {}).mappings().one())
+
+
+def _academic_dashboard_metrics(db: Session, school_id, academic_year_id) -> dict:
+    """Return dashboard-ready totals and per-class values for the current year."""
+    empty = {
+        "classes": 0,
+        "sections": 0,
+        "subjects": 0,
+        "teaching_assignments": 0,
+        "exams": 0,
+        "scheduled_exam_subjects": 0,
+        "timetable_entries": 0,
+        "class_breakdown": [],
+    }
+    if academic_year_id is None:
+        return empty
+
+    params = {"school_id": school_id, "year_id": academic_year_id}
+    rows = [dict(row) for row in db.execute(text("""
+        SELECT
+            c.name AS class_name,
+            COALESCE(section_totals.sections, 0) AS sections,
+            COALESCE(student_totals.students, 0) AS students,
+            COALESCE(assignment_totals.subjects, 0) AS subjects,
+            COALESCE(assignment_totals.teaching_assignments, 0) AS teaching_assignments,
+            COALESCE(exam_totals.scheduled_exam_subjects, 0) AS scheduled_exam_subjects
+        FROM classes c
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS sections
+            FROM sections sec
+            WHERE sec.school_id = c.school_id
+              AND sec.class_id = c.id
+              AND sec.academic_year_id = :year_id
+        ) section_totals ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) FILTER (WHERE se.status = 'ACTIVE') AS students
+            FROM student_enrollments se
+            JOIN sections sec
+              ON sec.school_id = se.school_id AND sec.id = se.section_id
+            WHERE se.school_id = c.school_id
+              AND sec.class_id = c.id
+              AND se.academic_year_id = :year_id
+        ) student_totals ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT
+                COUNT(DISTINCT cs.subject_id) AS subjects,
+                COUNT(*) AS teaching_assignments
+            FROM class_subjects cs
+            JOIN sections sec
+              ON sec.school_id = cs.school_id AND sec.id = cs.section_id
+            WHERE cs.school_id = c.school_id
+              AND sec.class_id = c.id
+              AND cs.academic_year_id = :year_id
+        ) assignment_totals ON TRUE
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS scheduled_exam_subjects
+            FROM exam_subjects es
+            JOIN exams e
+              ON e.school_id = es.school_id AND e.id = es.exam_id
+            JOIN sections sec
+              ON sec.school_id = es.school_id AND sec.id = es.section_id
+            WHERE es.school_id = c.school_id
+              AND sec.class_id = c.id
+              AND e.academic_year_id = :year_id
+        ) exam_totals ON TRUE
+        WHERE c.school_id = :school_id
+        ORDER BY c.display_order NULLS LAST, c.name
+    """), params).mappings().all()]
+
+    totals = _one(db, """
+        SELECT
+            COUNT(*) AS subjects,
+            (SELECT COUNT(*) FROM exams
+             WHERE school_id = :school_id AND academic_year_id = :year_id) AS exams,
+            (SELECT COUNT(*) FROM timetable_entries
+             WHERE school_id = :school_id AND academic_year_id = :year_id) AS timetable_entries
+        FROM subjects
+        WHERE school_id = :school_id
+    """, params)
+
+    class_breakdown = [
+        {
+            "class_name": str(row["class_name"]),
+            "sections": int(row["sections"] or 0),
+            "students": int(row["students"] or 0),
+            "subjects": int(row["subjects"] or 0),
+            "teaching_assignments": int(row["teaching_assignments"] or 0),
+            "scheduled_exam_subjects": int(row["scheduled_exam_subjects"] or 0),
+        }
+        for row in rows
+    ]
+    return {
+        "classes": len(class_breakdown),
+        "sections": sum(item["sections"] for item in class_breakdown),
+        "subjects": int(totals["subjects"] or 0),
+        "teaching_assignments": sum(item["teaching_assignments"] for item in class_breakdown),
+        "exams": int(totals["exams"] or 0),
+        "scheduled_exam_subjects": sum(item["scheduled_exam_subjects"] for item in class_breakdown),
+        "timetable_entries": int(totals["timetable_entries"] or 0),
+        "class_breakdown": class_breakdown,
+    }
+
+
+@router.get("/summary", response_model=DashboardSummary)
+def get_dashboard_summary(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Return school-scoped administrative dashboard figures."""
+    if str(current_user.get("role", "")).strip().lower() not in {"admin", "super_admin"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This dashboard is for administrators.")
+    school_id = _school_id_for_user(db, current_user)
+    params = {"school_id": school_id}
+    students = _one(db, """
+        SELECT
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active,
+            COUNT(*) FILTER (WHERE status = 'INACTIVE') AS inactive,
+            COUNT(*) FILTER (WHERE status = 'TRANSFERRED') AS transferred,
+            COUNT(*) FILTER (WHERE status = 'WITHDRAWN') AS withdrawn,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('month', CURRENT_DATE)
+            ) AS added_this_month,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
+                  AND created_at < date_trunc('month', CURRENT_DATE)
+            ) AS added_last_month
+        FROM students
+        WHERE school_id = :school_id
+    """, params)
+    teachers = _one(db, """
+        SELECT
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE status = 'ACTIVE') AS active,
+            COUNT(*) FILTER (WHERE status = 'INACTIVE') AS inactive,
+            COUNT(*) FILTER (WHERE status = 'ON_LEAVE') AS on_leave,
+            COUNT(*) FILTER (WHERE status = 'LEFT') AS left,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('month', CURRENT_DATE)
+            ) AS added_this_month,
+            COUNT(*) FILTER (
+                WHERE created_at >= date_trunc('month', CURRENT_DATE) - INTERVAL '1 month'
+                  AND created_at < date_trunc('month', CURRENT_DATE)
+            ) AS added_last_month
+        FROM teachers
+        WHERE school_id = :school_id
+    """, params)
+    attendance = _one(db, """
+        SELECT
+            COUNT(*) AS recorded,
+            COUNT(*) FILTER (WHERE status = 'PRESENT') AS present,
+            COUNT(*) FILTER (WHERE status = 'LATE') AS late,
+            COUNT(*) FILTER (WHERE status = 'HALF_DAY') AS half_day,
+            COUNT(*) FILTER (WHERE status = 'ABSENT') AS absent,
+            COUNT(*) FILTER (WHERE status = 'EXCUSED') AS excused
+        FROM attendance
+        WHERE school_id = :school_id AND attendance_date = CURRENT_DATE
+    """, params)
+    teacher_attendance = _one(db, """
+        SELECT
+            (SELECT COUNT(*) FROM teachers
+             WHERE school_id = :school_id AND status = 'ACTIVE') AS active_teachers,
+            COUNT(*) AS recorded,
+            COUNT(*) FILTER (WHERE status IN ('PRESENT', 'LATE', 'ABSENT')) AS eligible,
+            COUNT(*) FILTER (WHERE status = 'PRESENT') AS present,
+            COUNT(*) FILTER (WHERE status = 'LATE') AS late,
+            COUNT(*) FILTER (WHERE status = 'ABSENT') AS absent,
+            COUNT(*) FILTER (WHERE status = 'ON_LEAVE') AS on_leave,
+            GREATEST(
+                (SELECT COUNT(*) FROM teachers
+                 WHERE school_id = :school_id AND status = 'ACTIVE') - COUNT(*),
+                0
+            ) AS not_marked
+        FROM teacher_attendance
+        WHERE school_id = :school_id AND attendance_date = CURRENT_DATE
+    """, params)
+    identity = db.execute(text("""
+        SELECT concat_ws(' ', first_name, last_name) AS display_name
+        FROM users
+        WHERE lower(email::text) = lower(:email)
+        LIMIT 1
+    """), {"email": current_user.get("sub", "")}).scalar_one_or_none()
+    active_academic_year = db.execute(text("""
+        SELECT id, name FROM academic_years
+        WHERE school_id = :school_id
+        ORDER BY is_current DESC, start_date DESC
+        LIMIT 1
+    """), params).mappings().one_or_none()
+    academic_year = active_academic_year["name"] if active_academic_year else None
+    academics = _academic_dashboard_metrics(
+        db,
+        school_id,
+        active_academic_year["id"] if active_academic_year else None,
+    )
+
+    recorded = int(attendance["recorded"] or 0)
+    attended_equivalents = (
+        int(attendance["present"] or 0)
+        + int(attendance["late"] or 0)
+        + (int(attendance["half_day"] or 0) * 0.5)
+    )
+
+    return {
+        "generated_at": datetime.now(timezone.utc),
+        "display_name": identity or "Principal",
+        "academic_year": academic_year,
+        "students": {key: int(value or 0) for key, value in students.items()},
+        "teachers": {key: int(value or 0) for key, value in teachers.items()},
+        "attendance": {
+            "attendance_date": date.today(),
+            "recorded": recorded,
+            "present": int(attendance["present"] or 0),
+            "late": int(attendance["late"] or 0),
+            "half_day": int(attendance["half_day"] or 0),
+            "absent": int(attendance["absent"] or 0),
+            "excused": int(attendance["excused"] or 0),
+            "attendance_rate": round((attended_equivalents / recorded) * 100, 1) if recorded else None,
+        },
+        "teacher_attendance": {
+            "attendance_date": date.today(),
+            "active_teachers": int(teacher_attendance["active_teachers"] or 0),
+            "recorded": int(teacher_attendance["recorded"] or 0),
+            "eligible": int(teacher_attendance["eligible"] or 0),
+            "present": int(teacher_attendance["present"] or 0),
+            "late": int(teacher_attendance["late"] or 0),
+            "absent": int(teacher_attendance["absent"] or 0),
+            "on_leave": int(teacher_attendance["on_leave"] or 0),
+            "not_marked": int(teacher_attendance["not_marked"] or 0),
+            "attendance_rate": round(
+                ((int(teacher_attendance["present"] or 0) + int(teacher_attendance["late"] or 0))
+                 / int(teacher_attendance["eligible"])) * 100,
+                1,
+            ) if teacher_attendance["eligible"] else None,
+        },
+        "academics": academics,
+    }
+
+
+def _active_year(db: Session, school_id) -> dict | None:
+    row = db.execute(text("""
+        SELECT id, name FROM academic_years
+        WHERE school_id = :school_id
+        ORDER BY is_current DESC, start_date DESC
+        LIMIT 1
+    """), {"school_id": school_id}).mappings().one_or_none()
+    return dict(row) if row else None
+
+
+def _profile_for_user(db: Session, table: str, school_id, user_id, email: str):
+    if table not in {"teachers", "students", "parents"}:
+        raise ValueError("Unexpected profile table")
+    return db.execute(text(f"""
+        SELECT id
+        FROM {table}
+        WHERE school_id = :school_id
+          AND (user_id = :user_id OR lower(email::text) = lower(:email))
+        ORDER BY (user_id = :user_id) DESC NULLS LAST
+        LIMIT 1
+    """), {"school_id": school_id, "user_id": user_id, "email": email}).scalar_one_or_none()
+
+
+def _attendance_rate(row: dict) -> float | None:
+    recorded = int(row.get("recorded", 0) or 0)
+    if not recorded:
+        return None
+    attended = int(row.get("present", 0) or 0) + int(row.get("late", 0) or 0)
+    attended += int(row.get("half_day", 0) or 0) * 0.5
+    return round((attended / recorded) * 100, 1)
+
+
+@router.get("/me")
+def get_personal_dashboard(
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Return only records connected to the authenticated teacher/student/parent."""
+    role = str(current_user.get("role", "")).strip().lower()
+    if role not in {"teacher", "student", "parent"}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A personal dashboard is not available for this role.")
+
+    email = str(current_user.get("sub", "")).strip()
+    school_id = _school_id_for_user(db, current_user)
+    user = db.execute(text("""
+        SELECT id, concat_ws(' ', first_name, last_name) AS display_name
+        FROM users
+        WHERE lower(email::text) = lower(:email)
+        LIMIT 1
+    """), {"email": email}).mappings().one_or_none()
+    if user is None:
+        raise HTTPException(status_code=401, detail="The signed-in account could not be resolved.")
+
+    display_name = user["display_name"] or email.split("@", 1)[0]
+    year = _active_year(db, school_id)
+    base = {
+        "role": role,
+        "display_name": display_name,
+        "academic_year": year["name"] if year else None,
+    }
+    year_id = year["id"] if year else None
+
+    if role == "teacher":
+        teacher_id = _profile_for_user(db, "teachers", school_id, user["id"], email)
+        sections = []
+        schedule = []
+        if teacher_id and year_id:
+            sections = [dict(row) for row in db.execute(text("""
+                SELECT sec.id, c.name AS class_name, sec.name AS section_name,
+                       COUNT(DISTINCT se.student_id) FILTER (WHERE se.status = 'ACTIVE') AS students,
+                       COUNT(DISTINCT a.student_id) AS attendance_marked
+                FROM sections sec
+                JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+                LEFT JOIN student_enrollments se
+                  ON se.school_id = sec.school_id AND se.section_id = sec.id
+                 AND se.academic_year_id = sec.academic_year_id
+                LEFT JOIN attendance a
+                  ON a.school_id = sec.school_id AND a.section_id = sec.id
+                 AND a.attendance_date = CURRENT_DATE
+                WHERE sec.school_id = :school_id AND sec.academic_year_id = :year_id
+                  AND (
+                    sec.class_teacher_id = :teacher_id
+                    OR EXISTS (
+                        SELECT 1 FROM class_subjects cs
+                        WHERE cs.school_id = sec.school_id AND cs.section_id = sec.id
+                          AND cs.teacher_id = :teacher_id AND cs.academic_year_id = :year_id
+                    )
+                  )
+                GROUP BY sec.id, c.name, c.display_order, sec.name
+                ORDER BY c.display_order NULLS LAST, c.name, sec.name
+            """), {"school_id": school_id, "year_id": year_id, "teacher_id": teacher_id}).mappings().all()]
+            schedule = [dict(row) for row in db.execute(text("""
+                SELECT te.day_of_week, te.start_time::text AS start_time, te.end_time::text AS end_time,
+                       te.room_number, c.name AS class_name, sec.name AS section_name,
+                       sub.name AS subject_name
+                FROM timetable_entries te
+                JOIN sections sec ON sec.school_id = te.school_id AND sec.id = te.section_id
+                JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+                JOIN subjects sub ON sub.school_id = te.school_id AND sub.id = te.subject_id
+                WHERE te.school_id = :school_id AND te.academic_year_id = :year_id
+                  AND te.teacher_id = :teacher_id
+                ORDER BY ((te.day_of_week - EXTRACT(ISODOW FROM CURRENT_DATE)::int + 7) % 7), te.start_time
+                LIMIT 24
+            """), {"school_id": school_id, "year_id": year_id, "teacher_id": teacher_id}).mappings().all()]
+            teacher_exams = [dict(row) for row in db.execute(text("""
+                SELECT DISTINCT e.name AS exam_name, sub.name AS subject_name,
+                       es.exam_date, c.name AS class_name, sec.name AS section_name
+                FROM exam_subjects es
+                JOIN exams e ON e.school_id = es.school_id AND e.id = es.exam_id
+                JOIN sections sec ON sec.school_id = es.school_id AND sec.id = es.section_id
+                JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+                JOIN subjects sub ON sub.school_id = es.school_id AND sub.id = es.subject_id
+                WHERE es.school_id = :school_id AND e.academic_year_id = :year_id
+                  AND es.exam_date >= CURRENT_DATE
+                  AND (
+                    sec.class_teacher_id = :teacher_id
+                    OR EXISTS (
+                        SELECT 1 FROM class_subjects cs
+                        WHERE cs.school_id = es.school_id AND cs.section_id = es.section_id
+                          AND cs.subject_id = es.subject_id AND cs.teacher_id = :teacher_id
+                          AND cs.academic_year_id = :year_id
+                    )
+                  )
+                ORDER BY es.exam_date, e.name, sub.name
+                LIMIT 16
+            """), {"school_id": school_id, "year_id": year_id, "teacher_id": teacher_id}).mappings().all()]
+        else:
+            teacher_exams = []
+
+        subject_count = db.execute(text("""
+            SELECT COUNT(DISTINCT subject_id) FROM class_subjects
+            WHERE school_id = :school_id AND teacher_id = :teacher_id
+              AND academic_year_id = :year_id
+        """), {"school_id": school_id, "teacher_id": teacher_id, "year_id": year_id}).scalar_one() if teacher_id and year_id else 0
+        student_count = sum(int(section["students"] or 0) for section in sections)
+        attendance_pending = sum(max(int(section["students"] or 0) - int(section["attendance_marked"] or 0), 0) for section in sections)
+        return {
+            **base,
+            "profile_linked": teacher_id is not None,
+            "message": None if teacher_id else "No teacher profile is linked to this login. Ask an administrator to use the same email on your teacher record and account.",
+            "metrics": [
+                {"label": "Assigned classes", "value": len(sections), "format": "number", "detail": "Sections assigned this academic year"},
+                {"label": "Students", "value": student_count, "format": "number", "detail": "Active learners in your assigned sections"},
+                {"label": "Subjects", "value": int(subject_count or 0), "format": "number", "detail": "Subjects assigned to you"},
+                {"label": "Attendance to mark", "value": attendance_pending, "format": "number", "detail": "Enrolled students without an attendance record today"},
+            ],
+            "sections": sections,
+            "schedule": schedule,
+            "upcoming_exams": teacher_exams,
+            "attendance": [],
+            "children": [],
+            "fees": None,
+        }
+
+    if role == "student":
+        student_id = _profile_for_user(db, "students", school_id, user["id"], email)
+        profile = None
+        attendance = {"recorded": 0, "present": 0, "late": 0, "half_day": 0, "absent": 0}
+        attendance_rows = []
+        subjects = []
+        exams = []
+        schedule = []
+        if student_id:
+            profile = db.execute(text("""
+                SELECT s.id, s.admission_number, s.status,
+                       concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS name,
+                       c.name || '-' || sec.name AS grade,
+                       e.roll_number, e.section_id, e.academic_year_id
+                FROM students s
+                LEFT JOIN LATERAL (
+                    SELECT se.section_id, se.academic_year_id, se.roll_number
+                    FROM student_enrollments se
+                    WHERE se.school_id = s.school_id AND se.student_id = s.id
+                      AND se.status = 'ACTIVE'
+                    ORDER BY (se.academic_year_id = :year_id) DESC NULLS LAST,
+                             se.enrollment_date DESC, se.created_at DESC
+                    LIMIT 1
+                ) e ON TRUE
+                LEFT JOIN sections sec ON sec.school_id = s.school_id AND sec.id = e.section_id
+                LEFT JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+                WHERE s.school_id = :school_id AND s.id = :student_id
+            """), {"school_id": school_id, "student_id": student_id, "year_id": year_id}).mappings().one_or_none()
+            if profile:
+                profile = dict(profile)
+                attendance = dict(db.execute(text("""
+                    SELECT COUNT(*) AS recorded,
+                           COUNT(*) FILTER (WHERE status = 'PRESENT') AS present,
+                           COUNT(*) FILTER (WHERE status = 'LATE') AS late,
+                           COUNT(*) FILTER (WHERE status = 'HALF_DAY') AS half_day,
+                           COUNT(*) FILTER (WHERE status = 'ABSENT') AS absent
+                    FROM attendance
+                    WHERE school_id = :school_id AND student_id = :student_id
+                      AND attendance_date >= CURRENT_DATE - INTERVAL '29 days'
+                """), {"school_id": school_id, "student_id": student_id}).mappings().one())
+                attendance_rows = [dict(row) for row in db.execute(text("""
+                    SELECT attendance_date, status, remarks
+                    FROM attendance
+                    WHERE school_id = :school_id AND student_id = :student_id
+                    ORDER BY attendance_date DESC
+                    LIMIT 8
+                """), {"school_id": school_id, "student_id": student_id}).mappings().all()]
+                section_id = profile.get("section_id")
+                selected_year = profile.get("academic_year_id") or year_id
+                if section_id and selected_year:
+                    subjects = [dict(row) for row in db.execute(text("""
+                        SELECT sub.name, sub.code,
+                               concat_ws(' ', t.first_name, t.last_name) AS teacher_name
+                        FROM class_subjects cs
+                        JOIN subjects sub ON sub.school_id = cs.school_id AND sub.id = cs.subject_id
+                        LEFT JOIN teachers t ON t.school_id = cs.school_id AND t.id = cs.teacher_id
+                        WHERE cs.school_id = :school_id AND cs.section_id = :section_id
+                          AND cs.academic_year_id = :year_id
+                        ORDER BY sub.name
+                    """), {"school_id": school_id, "section_id": section_id, "year_id": selected_year}).mappings().all()]
+                    exams = [dict(row) for row in db.execute(text("""
+                        SELECT e.name AS exam_name, sub.name AS subject_name,
+                               es.exam_date, es.max_marks, es.passing_marks
+                        FROM exam_subjects es
+                        JOIN exams e ON e.school_id = es.school_id AND e.id = es.exam_id
+                        JOIN subjects sub ON sub.school_id = es.school_id AND sub.id = es.subject_id
+                        WHERE es.school_id = :school_id AND es.section_id = :section_id
+                          AND e.academic_year_id = :year_id AND es.exam_date >= CURRENT_DATE
+                        ORDER BY es.exam_date, sub.name
+                        LIMIT 12
+                    """), {"school_id": school_id, "section_id": section_id, "year_id": selected_year}).mappings().all()]
+                    schedule = [dict(row) for row in db.execute(text("""
+                        SELECT te.day_of_week, te.start_time::text AS start_time,
+                               te.end_time::text AS end_time, te.room_number,
+                               sub.name AS subject_name,
+                               concat_ws(' ', t.first_name, t.last_name) AS teacher_name
+                        FROM timetable_entries te
+                        JOIN subjects sub ON sub.school_id = te.school_id AND sub.id = te.subject_id
+                        LEFT JOIN teachers t ON t.school_id = te.school_id AND t.id = te.teacher_id
+                        WHERE te.school_id = :school_id AND te.section_id = :section_id
+                          AND te.academic_year_id = :year_id
+                        ORDER BY ((te.day_of_week - EXTRACT(ISODOW FROM CURRENT_DATE)::int + 7) % 7), te.start_time
+                        LIMIT 24
+                    """), {"school_id": school_id, "section_id": section_id, "year_id": selected_year}).mappings().all()]
+
+        attendance_rate = _attendance_rate(attendance)
+        return {
+            **base,
+            "profile_linked": student_id is not None,
+            "message": None if student_id else "No student profile is linked to this login. Ask an administrator to use the same email on your student record and account.",
+            "profile": profile,
+            "metrics": [
+                {"label": "Class", "value": profile.get("grade") or "Not assigned" if profile else "Not linked", "format": "text", "detail": profile.get("roll_number") and f"Roll number {profile['roll_number']}" if profile else "Student profile required"},
+                {"label": "Attendance (30 days)", "value": attendance_rate, "format": "percent", "detail": f"{attendance['recorded']} records"},
+                {"label": "Upcoming exam papers", "value": len(exams), "format": "number", "detail": "Scheduled for your current class"},
+                {"label": "Subjects", "value": len(subjects), "format": "number", "detail": "Assigned for your current class"},
+            ],
+            "sections": [],
+            "schedule": schedule,
+            "upcoming_exams": exams,
+            "attendance": attendance_rows,
+            "children": [],
+            "subjects": subjects,
+        }
+
+    parent_id = _profile_for_user(db, "parents", school_id, user["id"], email)
+    children = []
+    upcoming_exams = []
+    attendance_totals = {"recorded": 0, "present": 0, "late": 0, "half_day": 0}
+    outstanding_balance = 0.0
+    if parent_id:
+        child_rows = db.execute(text("""
+            SELECT s.id, s.admission_number, s.status,
+                   concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS name,
+                   c.name || '-' || sec.name AS grade,
+                   enrollment.academic_year_id, enrollment.section_id
+            FROM student_parents sp
+            JOIN students s ON s.school_id = sp.school_id AND s.id = sp.student_id
+            LEFT JOIN LATERAL (
+                SELECT se.section_id, se.academic_year_id
+                FROM student_enrollments se
+                WHERE se.school_id = s.school_id AND se.student_id = s.id AND se.status = 'ACTIVE'
+                ORDER BY (se.academic_year_id = :year_id) DESC NULLS LAST,
+                         se.enrollment_date DESC, se.created_at DESC
+                LIMIT 1
+            ) enrollment ON TRUE
+            LEFT JOIN sections sec ON sec.school_id = s.school_id AND sec.id = enrollment.section_id
+            LEFT JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+            WHERE sp.school_id = :school_id AND sp.parent_id = :parent_id
+            ORDER BY s.first_name, s.last_name
+        """), {"school_id": school_id, "parent_id": parent_id, "year_id": year_id}).mappings().all()
+
+        for child_row in child_rows:
+            child = dict(child_row)
+            attendance_summary = dict(db.execute(text("""
+                SELECT COUNT(*) AS recorded,
+                       COUNT(*) FILTER (WHERE status = 'PRESENT') AS present,
+                       COUNT(*) FILTER (WHERE status = 'LATE') AS late,
+                       COUNT(*) FILTER (WHERE status = 'HALF_DAY') AS half_day
+                FROM attendance
+                WHERE school_id = :school_id AND student_id = :student_id
+                  AND attendance_date >= CURRENT_DATE - INTERVAL '29 days'
+            """), {"school_id": school_id, "student_id": child["id"]}).mappings().one())
+            child_fees = db.execute(text("""
+                SELECT COALESCE(SUM(GREATEST(amount_due - amount_paid, 0)) FILTER (
+                           WHERE status IN ('PENDING', 'PARTIAL', 'OVERDUE')
+                       ), 0)
+                FROM student_fees
+                WHERE school_id = :school_id AND student_id = :student_id
+            """), {"school_id": school_id, "student_id": child["id"]}).scalar_one()
+            child_year_id = child.get("academic_year_id") or year_id
+            child_schedule = []
+            if child.get("section_id") and child_year_id:
+                child_schedule = [dict(row) for row in db.execute(text("""
+                    SELECT te.day_of_week, te.start_time::text AS start_time,
+                           te.end_time::text AS end_time, te.room_number,
+                           sub.name AS subject_name,
+                           concat_ws(' ', t.first_name, t.last_name) AS teacher_name
+                    FROM timetable_entries te
+                    JOIN subjects sub ON sub.school_id = te.school_id AND sub.id = te.subject_id
+                    LEFT JOIN teachers t ON t.school_id = te.school_id AND t.id = te.teacher_id
+                    WHERE te.school_id = :school_id AND te.section_id = :section_id
+                      AND te.academic_year_id = :year_id
+                    ORDER BY te.day_of_week, te.start_time
+                    LIMIT 35
+                """), {
+                    "school_id": school_id,
+                    "section_id": child["section_id"],
+                    "year_id": child_year_id,
+                }).mappings().all()]
+            child["attendance_rate"] = _attendance_rate(attendance_summary)
+            child["outstanding_balance"] = float(child_fees or 0)
+            child["schedule"] = child_schedule
+            children.append(child)
+            outstanding_balance += child["outstanding_balance"]
+            for field in attendance_totals:
+                attendance_totals[field] += int(attendance_summary[field] or 0)
+
+        upcoming_exams = [dict(row) for row in db.execute(text("""
+            SELECT s.id AS student_id,
+                   concat_ws(' ', s.first_name, s.last_name) AS student_name,
+                   e.name AS exam_name, sub.name AS subject_name, es.exam_date
+            FROM student_parents sp
+            JOIN students s ON s.school_id = sp.school_id AND s.id = sp.student_id
+            JOIN LATERAL (
+                SELECT se.section_id, se.academic_year_id
+                FROM student_enrollments se
+                WHERE se.school_id = s.school_id AND se.student_id = s.id AND se.status = 'ACTIVE'
+                ORDER BY (se.academic_year_id = :year_id) DESC NULLS LAST,
+                         se.enrollment_date DESC, se.created_at DESC
+                LIMIT 1
+            ) enrollment ON TRUE
+            JOIN exam_subjects es ON es.school_id = sp.school_id AND es.section_id = enrollment.section_id
+            JOIN exams e ON e.school_id = es.school_id AND e.id = es.exam_id
+            JOIN subjects sub ON sub.school_id = es.school_id AND sub.id = es.subject_id
+            WHERE sp.school_id = :school_id AND sp.parent_id = :parent_id
+              AND es.exam_date >= CURRENT_DATE AND e.academic_year_id = enrollment.academic_year_id
+            ORDER BY es.exam_date, s.first_name, sub.name
+            LIMIT 16
+        """), {"school_id": school_id, "parent_id": parent_id, "year_id": year_id}).mappings().all()]
+
+    parent_attendance_rate = _attendance_rate(attendance_totals)
+    return {
+        **base,
+        "profile_linked": parent_id is not None,
+        "message": None if parent_id else "No parent profile is linked to this login. Ask the school to add this account email to the parent/guardian record.",
+        "profile": None,
+        "metrics": [
+            {"label": "Children", "value": len(children), "format": "number", "detail": "Linked student profiles"},
+            {"label": "Attendance (30 days)", "value": parent_attendance_rate, "format": "percent", "detail": f"{attendance_totals['recorded']} records across linked children"},
+            {"label": "Outstanding fees", "value": outstanding_balance, "format": "currency", "detail": "Combined balance for linked children"},
+            {"label": "Upcoming exams", "value": len(upcoming_exams), "format": "number", "detail": "Scheduled exam subjects"},
+        ],
+        "sections": [],
+        "schedule": [],
+        "upcoming_exams": upcoming_exams,
+        "attendance": [],
+        "children": children,
+        "fees": {"outstanding_balance": outstanding_balance},
+    }
