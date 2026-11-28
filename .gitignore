@@ -19,3 +19,28 @@ dist/
 # Local data and logs
 *.db
 logs/
+# Environment variables
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Allow safe frontend production configuration
+!frontend/.env.production
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# React
+node_modules/
+dist/
+
+# Credentials and backups
+*.key
+*.pem
+*.dump
+*.backup
+backups/
