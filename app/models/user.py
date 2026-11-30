@@ -2,7 +2,7 @@ from uuid import uuid4
 
 from sqlalchemy import Boolean, Column, DateTime, String, Text, Uuid, text
 
-from app.core.database import Base
+from app.core.base import Base
 
 class User(Base):
 
@@ -34,12 +34,8 @@ class User(Base):
     must_change_password = Column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
-
-    role = Column(
-        String(50),
-        nullable=False,
-        default="Student"
-    )
+    created_at = Column(DateTime(timezone=True), nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=True)
 
     @property
     def name(self) -> str:

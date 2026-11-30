@@ -1,5 +1,4 @@
 from fastapi import HTTPException, status
-from sqlalchemy import text
 
 
 def normalize_role(value: object) -> str:
@@ -29,20 +28,9 @@ def require_directory_permission(
     action: str,
 ) -> dict:
     """Enforce the fixed Front Office and Admin directory capabilities."""
-    # Resolve the persisted role for this authenticated account. The frontend
-    # receives the role from the login response, while older access tokens can
-    # still carry a previous role value. Using the account record keeps list,
-    # create, and edit permissions aligned with the role currently displayed.
-    email = current_user.get("sub")
-    stored_role = None
-    if email:
-        stored_role = db.execute(text("""
-            SELECT role
-            FROM users
-            WHERE lower(email::text) = lower(:email)
-            LIMIT 1
-        """), {"email": email}).scalar_one_or_none()
-    role = normalize_role(stored_role if stored_role is not None else current_user.get("role"))
+    # The signed role claim is accepted only after the request dependency has
+    # revalidated it against this user's active school_users membership.
+    role = normalize_role(current_user.get("role"))
     if role in {"admin", "super_admin"}:
         if action in {"view", "edit"}:
             return current_user

@@ -1,6 +1,5 @@
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
-from threading import Lock
 from typing import Any, Mapping
 from uuid import UUID
 
@@ -16,9 +15,6 @@ from app.schemas.salary import EmployeeSalaryPaymentCreate, EmployeeSalaryUpdate
 
 
 router = APIRouter(prefix="/salaries", tags=["Employee Salaries"])
-
-_salary_schema_ready = False
-_salary_schema_lock = Lock()
 
 # India payroll defaults. Professional tax differs by state and salary TDS depends
 # on each employee's declarations, so those two figures are entered per employee.
@@ -196,160 +192,29 @@ def _salary_slip_structure(row: Mapping[str, Any], fallback: Mapping[str, Any]) 
 
 
 def _ensure_salary_schema(db: Session) -> None:
-    global _salary_schema_ready
-    if _salary_schema_ready:
-        return
-
-    with _salary_schema_lock:
-        if _salary_schema_ready:
-            return
-
-        # Coordinate first-time setup across workers; IF NOT EXISTS alone does
-        # not prevent PostgreSQL catalog races when two requests create a table.
-        db.execute(text("SELECT pg_advisory_xact_lock(:lock_a, :lock_b)"), {
-            "lock_a": 184702,
-            "lock_b": 291043,
-        })
-        db.execute(text("""
-            CREATE TABLE IF NOT EXISTS employee_salary_profiles (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
-                teacher_id UUID NOT NULL,
-                monthly_salary NUMERIC(12, 2) NOT NULL CHECK (monthly_salary > 0),
-                basic_salary NUMERIC(12, 2),
-                house_rent_allowance NUMERIC(12, 2),
-                conveyance_allowance NUMERIC(12, 2),
-                special_allowance NUMERIC(12, 2),
-                other_allowance NUMERIC(12, 2),
-                pf_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-                esi_enabled BOOLEAN NOT NULL DEFAULT TRUE,
-                professional_tax NUMERIC(12, 2) NOT NULL DEFAULT 0,
-                income_tax_tds NUMERIC(12, 2) NOT NULL DEFAULT 0,
-                other_deductions NUMERIC(12, 2) NOT NULL DEFAULT 0,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                CONSTRAINT employee_salary_profiles_teacher_fkey
-                    FOREIGN KEY (school_id, teacher_id)
-                    REFERENCES teachers (school_id, id) ON DELETE CASCADE,
-                CONSTRAINT employee_salary_profiles_school_teacher_key
-                    UNIQUE (school_id, teacher_id)
-            )
-        """))
-        db.execute(text("""
-            CREATE TABLE IF NOT EXISTS employee_salary_payments (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
-                teacher_id UUID NOT NULL,
-                salary_month DATE NOT NULL CHECK (
-                    salary_month = date_trunc('month', salary_month)::date
-                ),
-                amount NUMERIC(12, 2) NOT NULL CHECK (amount > 0),
-                payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
-                payment_method VARCHAR(30) NOT NULL CHECK (
-                    payment_method IN ('CASH', 'BANK_TRANSFER', 'UPI', 'CHEQUE', 'OTHER')
-                ),
-                transaction_reference VARCHAR(100),
-                notes VARCHAR(500),
-                gross_earnings NUMERIC(12, 2),
-                basic_salary NUMERIC(12, 2),
-                house_rent_allowance NUMERIC(12, 2),
-                conveyance_allowance NUMERIC(12, 2),
-                special_allowance NUMERIC(12, 2),
-                other_allowance NUMERIC(12, 2),
-                net_pay NUMERIC(12, 2),
-                employee_pf NUMERIC(12, 2),
-                employee_esi NUMERIC(12, 2),
-                employer_pf NUMERIC(12, 2),
-                employer_esi NUMERIC(12, 2),
-                professional_tax NUMERIC(12, 2),
-                income_tax_tds NUMERIC(12, 2),
-                other_deductions NUMERIC(12, 2),
-                total_deductions NUMERIC(12, 2),
-                employer_contributions NUMERIC(12, 2),
-                total_employer_cost NUMERIC(12, 2),
-                created_by UUID REFERENCES users (id) ON DELETE SET NULL,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                CONSTRAINT employee_salary_payments_teacher_fkey
-                    FOREIGN KEY (school_id, teacher_id)
-                    REFERENCES teachers (school_id, id) ON DELETE CASCADE,
-                CONSTRAINT employee_salary_payments_one_per_month
-                    UNIQUE (school_id, teacher_id, salary_month)
-            )
-        """))
-        db.execute(text("""
-            CREATE TABLE IF NOT EXISTS employee_salary_slips (
-                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
-                teacher_id UUID NOT NULL,
-                salary_month DATE NOT NULL CHECK (
-                    salary_month = date_trunc('month', salary_month)::date
-                ),
-                gross_earnings NUMERIC(12, 2) NOT NULL,
-                basic_salary NUMERIC(12, 2) NOT NULL,
-                house_rent_allowance NUMERIC(12, 2) NOT NULL,
-                conveyance_allowance NUMERIC(12, 2) NOT NULL,
-                special_allowance NUMERIC(12, 2) NOT NULL,
-                other_allowance NUMERIC(12, 2) NOT NULL,
-                employee_pf NUMERIC(12, 2) NOT NULL,
-                employee_esi NUMERIC(12, 2) NOT NULL,
-                professional_tax NUMERIC(12, 2) NOT NULL,
-                income_tax_tds NUMERIC(12, 2) NOT NULL,
-                other_deductions NUMERIC(12, 2) NOT NULL,
-                total_deductions NUMERIC(12, 2) NOT NULL,
-                net_pay NUMERIC(12, 2) NOT NULL,
-                employer_pf NUMERIC(12, 2) NOT NULL,
-                employer_esi NUMERIC(12, 2) NOT NULL,
-                employer_contributions NUMERIC(12, 2) NOT NULL,
-                total_employer_cost NUMERIC(12, 2) NOT NULL,
-                generated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                CONSTRAINT employee_salary_slips_teacher_fkey
-                    FOREIGN KEY (school_id, teacher_id)
-                    REFERENCES teachers (school_id, id) ON DELETE CASCADE,
-                CONSTRAINT employee_salary_slips_one_per_month
-                    UNIQUE (school_id, teacher_id, salary_month)
-            )
-        """))
-        for table, column in (
-            ("employee_salary_profiles", "basic_salary NUMERIC(12, 2)"),
-            ("employee_salary_profiles", "house_rent_allowance NUMERIC(12, 2)"),
-            ("employee_salary_profiles", "conveyance_allowance NUMERIC(12, 2)"),
-            ("employee_salary_profiles", "special_allowance NUMERIC(12, 2)"),
-            ("employee_salary_profiles", "other_allowance NUMERIC(12, 2)"),
-            ("employee_salary_profiles", "pf_enabled BOOLEAN NOT NULL DEFAULT TRUE"),
-            ("employee_salary_profiles", "esi_enabled BOOLEAN NOT NULL DEFAULT TRUE"),
-            ("employee_salary_profiles", "professional_tax NUMERIC(12, 2) NOT NULL DEFAULT 0"),
-            ("employee_salary_profiles", "income_tax_tds NUMERIC(12, 2) NOT NULL DEFAULT 0"),
-            ("employee_salary_profiles", "other_deductions NUMERIC(12, 2) NOT NULL DEFAULT 0"),
-            ("employee_salary_payments", "gross_earnings NUMERIC(12, 2)"),
-            ("employee_salary_payments", "basic_salary NUMERIC(12, 2)"),
-            ("employee_salary_payments", "house_rent_allowance NUMERIC(12, 2)"),
-            ("employee_salary_payments", "conveyance_allowance NUMERIC(12, 2)"),
-            ("employee_salary_payments", "special_allowance NUMERIC(12, 2)"),
-            ("employee_salary_payments", "other_allowance NUMERIC(12, 2)"),
-            ("employee_salary_payments", "net_pay NUMERIC(12, 2)"),
-            ("employee_salary_payments", "employee_pf NUMERIC(12, 2)"),
-            ("employee_salary_payments", "employee_esi NUMERIC(12, 2)"),
-            ("employee_salary_payments", "employer_pf NUMERIC(12, 2)"),
-            ("employee_salary_payments", "employer_esi NUMERIC(12, 2)"),
-            ("employee_salary_payments", "professional_tax NUMERIC(12, 2)"),
-            ("employee_salary_payments", "income_tax_tds NUMERIC(12, 2)"),
-            ("employee_salary_payments", "other_deductions NUMERIC(12, 2)"),
-            ("employee_salary_payments", "total_deductions NUMERIC(12, 2)"),
-            ("employee_salary_payments", "employer_contributions NUMERIC(12, 2)"),
-            ("employee_salary_payments", "total_employer_cost NUMERIC(12, 2)"),
-        ):
-            db.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column}"))
-        db.execute(text("""
-            CREATE INDEX IF NOT EXISTS idx_employee_salary_payments_school_month
-            ON employee_salary_payments (school_id, salary_month)
-        """))
-        db.execute(text("""
-            CREATE INDEX IF NOT EXISTS idx_employee_salary_slips_school_month
-            ON employee_salary_slips (school_id, salary_month)
-        """))
-        db.commit()
-        _salary_schema_ready = True
-
+    """Fail closed when the reviewed Alembic migration has not installed tables."""
+    required = {
+        "employee_salary_profiles",
+        "employee_salary_payments",
+        "employee_salary_slips",
+    }
+    if db.get_bind().dialect.name == "postgresql":
+        present = {
+            name for name, exists in db.execute(text("""
+                SELECT requested.name, to_regclass(requested.name) IS NOT NULL
+                FROM unnest(CAST(:names AS text[])) AS requested(name)
+            """), {"names": list(required)}).all() if exists
+        }
+    else:
+        present = set(db.execute(text("""
+            SELECT name FROM sqlite_master WHERE type='table'
+        """)).scalars()) & required
+    missing = sorted(required - present)
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail="Salary tables are not installed. Apply the reviewed Alembic migrations first.",
+        )
 
 def _salary_month(value: date | None) -> date:
     value = value or date.today()

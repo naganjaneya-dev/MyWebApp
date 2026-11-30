@@ -1,4 +1,4 @@
-"""add role column
+"""Archived historical revision; intentionally outside Alembic's versions path.
 
 Revision ID: 35a66aa77092
 Revises: 980199b10f25

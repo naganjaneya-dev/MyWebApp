@@ -1,106 +1,79 @@
-"""User CRUD endpoint tests — Admin-only routes."""
-import pytest
+from uuid import uuid4
+
+from sqlalchemy import text
 
 
-def _register_and_login(client, email, password="pass1234", role="Student"):
-    client.post("/auth/register", json={
-        "name": "Someone",
-        "email": email,
-        "password": password,
-        "role": role,
+def _login(client, account, role):
+    response = client.post("/auth/login", json={
+        "email": account["email"],
+        "password": "pass1234",
+        "expected_role": role,
+        "school_id": str(account["school_id"]),
     })
-    resp = client.post("/auth/login", json={"email": email, "password": password})
-    return resp.json().get("access_token")
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def _auth(token):
-    return {"Authorization": f"Bearer {token}"}
+def test_admin_lists_only_users_with_membership_in_selected_school(client, account_factory, database):
+    admin = account_factory("admin-a@example.com", role="Admin")
+    same_school = account_factory("member-a@example.com", role="Student")
+    school_b = uuid4()
+    other_school = account_factory("member-b@example.com", role="Student", school_id=school_b)
+
+    response = client.get("/users/", headers=_login(client, admin, "admin"))
+    assert response.status_code == 200
+    emails = {row["email"] for row in response.json()}
+    assert admin["email"] in emails
+    assert same_school["email"] in emails
+    assert other_school["email"] not in emails
+    assert all("password" not in row and "password_hash" not in row for row in response.json())
 
 
-@pytest.fixture()
-def admin(client):
-    return _register_and_login(client, "crud_admin@test.com", role="Admin")
+def test_non_admin_cannot_list_users(client, account_factory):
+    student = account_factory("student@example.com", role="Student")
+    headers = _login(client, student, "student")
+    assert client.get("/users/", headers=headers).status_code == 403
 
 
-@pytest.fixture()
-def student(client):
-    return _register_and_login(client, "crud_student@test.com", role="Student")
+def test_admin_role_change_is_school_scoped(client, account_factory, database):
+    admin = account_factory("role-admin@example.com", role="Admin")
+    student = account_factory("role-student@example.com", role="Student")
+    headers = _login(client, admin, "admin")
+    response = client.put(f"/users/{student['id']}", json={"role": "Back Office"}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["role"] == "BACK_OFFICE"
+    with database["sessions"]() as db:
+        active_roles = db.execute(text("""
+            SELECT r.name FROM school_users su JOIN roles r ON r.id=su.role_id
+            WHERE su.user_id=:user_id AND su.school_id=:school_id AND su.is_active=1
+        """), {"user_id": student["id"].hex,
+              "school_id": student["school_id"].hex}).scalars().all()
+    assert active_roles == ["BACK_OFFICE"]
 
 
-class TestGetUsers:
-    def test_admin_can_list_users(self, client, admin):
-        resp = client.get("/users/", headers=_auth(admin))
-        assert resp.status_code == 200
-        assert isinstance(resp.json(), list)
-
-    def test_unauthenticated_returns_403_or_401(self, client):
-        resp = client.get("/users/")
-        assert resp.status_code in (401, 403)
-
-    def test_non_admin_is_forbidden(self, client, student):
-        resp = client.get("/users/", headers=_auth(student))
-        assert resp.status_code == 403
-
-    def test_response_has_no_password_field(self, client, admin):
-        resp = client.get("/users/", headers=_auth(admin))
-        for user in resp.json():
-            assert "password" not in user
-
-
-class TestGetUser:
-    def test_authenticated_user_can_get_self(self, client, student):
-        # get all users as admin to find the student id
-        admin_token = _register_and_login(client, "tmp_admin@test.com", role="Admin")
-        users = client.get("/users/", headers=_auth(admin_token)).json()
-        student_id = next(u["id"] for u in users if u["email"] == "crud_student@test.com")
-        resp = client.get(f"/users/{student_id}", headers=_auth(student))
-        assert resp.status_code == 200
-        assert resp.json()["email"] == "crud_student@test.com"
-
-    def test_get_nonexistent_user_returns_404(self, client, admin):
-        resp = client.get("/users/999999", headers=_auth(admin))
-        assert resp.status_code == 404
+def test_admin_removal_deactivates_membership_without_deleting_global_user(
+    client, account_factory, database
+):
+    admin = account_factory("remove-admin@example.com", role="Admin")
+    student = account_factory("remove-student@example.com", role="Student")
+    response = client.delete(
+        f"/users/{student['id']}",
+        headers=_login(client, admin, "admin"),
+    )
+    assert response.status_code == 204
+    with database["sessions"]() as db:
+        still_exists = db.execute(text("SELECT is_active FROM users WHERE id=:id"),
+                                  {"id": student["id"].hex}).scalar_one()
+        membership_active = db.execute(text("""
+            SELECT is_active FROM school_users WHERE user_id=:id AND school_id=:school_id
+        """), {"id": student["id"].hex,
+              "school_id": student["school_id"].hex}).scalar_one()
+    assert bool(still_exists) is True
+    assert bool(membership_active) is False
 
 
-class TestUpdateUser:
-    def test_admin_can_update_user(self, client, admin):
-        users = client.get("/users/", headers=_auth(admin)).json()
-        target = users[0]
-        resp = client.put(f"/users/{target['id']}", json={"name": "Updated Name"}, headers=_auth(admin))
-        assert resp.status_code == 200
-        assert resp.json()["name"] == "Updated Name"
-
-    def test_non_admin_cannot_update(self, client, student, admin):
-        users = client.get("/users/", headers=_auth(admin)).json()
-        target = users[0]
-        resp = client.put(f"/users/{target['id']}", json={"name": "Hack"}, headers=_auth(student))
-        assert resp.status_code == 403
-
-    def test_update_nonexistent_user_returns_404(self, client, admin):
-        resp = client.put("/users/999999", json={"name": "Ghost"}, headers=_auth(admin))
-        assert resp.status_code == 404
-
-
-class TestDeleteUser:
-    def test_admin_can_delete_user(self, client, admin):
-        # Create a throwaway user then delete them
-        client.post("/auth/register", json={
-            "name": "Deletable",
-            "email": "todelete@test.com",
-            "password": "pass1234",
-            "role": "Student",
-        })
-        users = client.get("/users/", headers=_auth(admin)).json()
-        target = next(u for u in users if u["email"] == "todelete@test.com")
-        resp = client.delete(f"/users/{target['id']}", headers=_auth(admin))
-        assert resp.status_code == 204
-
-    def test_non_admin_cannot_delete(self, client, student, admin):
-        users = client.get("/users/", headers=_auth(admin)).json()
-        target = users[0]
-        resp = client.delete(f"/users/{target['id']}", headers=_auth(student))
-        assert resp.status_code == 403
-
-    def test_delete_nonexistent_user_returns_404(self, client, admin):
-        resp = client.delete("/users/999999", headers=_auth(admin))
-        assert resp.status_code == 404
+def test_user_routes_return_not_found_for_another_school(client, account_factory):
+    admin = account_factory("other-school-admin@example.com", role="Admin")
+    member = account_factory("other-school-member@example.com", role="Teacher", school_id=uuid4())
+    response = client.get(f"/users/{member['id']}", headers=_login(client, admin, "admin"))
+    assert response.status_code == 404

@@ -1,49 +1,39 @@
 services:
-
-  db:
-    image: postgres:18-alpine
-    restart: unless-stopped
-
-    environment:
-      POSTGRES_DB: school_management
-      POSTGRES_USER: school_owner
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-
-    volumes:
-      - school_pgdata:/var/lib/postgresql
-
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - pg_isready -U school_owner -d school_management
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
-    expose:
-      - "5432"
-
   backend:
+    image: mywebapp-backend:codex-readiness
     build:
       context: .
       dockerfile: Dockerfile.backend
-
     restart: unless-stopped
-
     environment:
-      DATABASE_URL: ${DATABASE_URL}
-      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
+      REFRESH_SECRET_KEY: ${REFRESH_SECRET_KEY:?REFRESH_SECRET_KEY must be set}
+      DEFAULT_SCHOOL_ID: ${DEFAULT_SCHOOL_ID:-}
       ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "30"
       ENVIRONMENT: production
       DEBUG: "false"
-
     depends_on:
-      db:
-        condition: service_healthy
-
+      migrate:
+        condition: service_completed_successfully
     expose:
       - "8000"
+    networks:
+      - mywebapp-db
+      - mywebapp-api
+
+  migrate:
+    image: mywebapp-backend:codex-readiness
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?MIGRATION_DATABASE_URL must be set}
+    networks:
+      - mywebapp-db
 
   frontend:
     build:
@@ -51,14 +41,23 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_URL: /api
-
+        VITE_DEFAULT_SCHOOL_ID: ${DEFAULT_SCHOOL_ID:-}
     restart: unless-stopped
-
     depends_on:
       - backend
-
     expose:
       - "80"
+    networks:
+      - mywebapp-api
+      - coolify
 
-volumes:
-  school_pgdata:
+networks:
+  mywebapp-db:
+    external: true
+    name: mywebapp-db
+  mywebapp-api:
+    external: true
+    name: mywebapp-api
+  coolify:
+    external: true
+    name: coolify

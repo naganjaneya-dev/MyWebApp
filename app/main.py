@@ -6,7 +6,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth
 from app.api import users
-from app.api import courses
 from app.api import dashboard
 from app.api import fees
 from app.api import salaries
@@ -18,12 +17,16 @@ from app.api import reports
 from app.api import leave_requests
 from app.api import permissions
 from app.api import marks
-from app.core.database import SessionLocal
+from app.core.config import settings
+from app.core.database import SessionLocal, set_tenant_context
 
 
 def _release_due_salary_slips() -> None:
+    if settings.DEFAULT_SCHOOL_ID is None:
+        return
     db = SessionLocal()
     try:
+        set_tenant_context(db, settings.DEFAULT_SCHOOL_ID)
         salaries.release_due_salary_slips(db)
     except Exception:
         db.rollback()
@@ -69,7 +72,6 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(users.router)
-app.include_router(courses.router)
 app.include_router(dashboard.router)
 app.include_router(fees.router)
 app.include_router(salaries.router)

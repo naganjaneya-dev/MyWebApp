@@ -78,6 +78,7 @@ def create_teacher(
             email=str(payload.email),
             phone=payload.phone,
             role="Teacher",
+            school_id=school_id,
         )
         teacher_id = db.execute(text("""
             INSERT INTO teachers (
@@ -184,20 +185,6 @@ def update_teacher(
             "years_of_experience": payload.years_of_experience,
             "status": payload.status,
         })
-        if existing["user_id"] is not None:
-            db.execute(text("""
-                UPDATE users
-                SET first_name = :first_name, last_name = :last_name,
-                    email = COALESCE(:email, email), phone = COALESCE(:phone, phone),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = :user_id AND must_change_password = TRUE
-            """), {
-                "email": str(payload.email).lower() if payload.email else None,
-                "phone": payload.phone or None,
-                "first_name": first_name,
-                "last_name": last_name,
-                "user_id": existing["user_id"],
-            })
         row = db.execute(text(_teacher_select("""
             WHERE t.id = :teacher_id AND t.school_id = :school_id
         """)), {"teacher_id": teacher_id, "school_id": school_id}).mappings().one()

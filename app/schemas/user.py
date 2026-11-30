@@ -20,19 +20,13 @@ class UserCreate(BaseModel):
 class UserUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    name: Optional[str] = Field(default=None, min_length=2, max_length=200)
-    email: Optional[EmailStr] = None
-    role: Optional[str] = None
-
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, value: str | None) -> str | None:
-        return validate_person_name(value)
+    role: Optional[Literal["Admin", "Back Office", "Front Office", "Teacher", "Student", "Parent"]] = None
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
     expected_role: Literal["admin", "back_office", "front_office", "teacher", "student", "parent"] | None = None
+    school_id: UUID | None = None
 
 class PasswordChange(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)

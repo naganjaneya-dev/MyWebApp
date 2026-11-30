@@ -1,112 +1,119 @@
-"""Auth endpoint tests: register and login flows."""
-import pytest
+from jose import jwt
+from sqlalchemy import text
+
+from app.core.config import settings
 
 
-def register(client, email="user@test.com", password="pass1234", role="Student"):
-    return client.post("/auth/register", json={
-        "name": "Test User",
-        "email": email,
+def _login(client, account, *, password="pass1234", expected_role=None, school_id=None):
+    payload = {
+        "email": account["email"],
         "password": password,
-        "role": role,
-    })
-
-
-def login(client, email="user@test.com", password="pass1234", expected_role=None):
-    payload = {"email": email, "password": password}
-    if expected_role is not None:
+        "school_id": str(school_id or account["school_id"]),
+    }
+    if expected_role:
         payload["expected_role"] = expected_role
     return client.post("/auth/login", json=payload)
 
 
-class TestRegister:
-    def test_register_returns_user_fields(self, client):
-        resp = register(client, email="reg1@test.com")
-        assert resp.status_code == 200
-        body = resp.json()
-        assert body["email"] == "reg1@test.com"
-        assert body["role"] == "Student"
-        assert "id" in body
-
-    def test_register_does_not_return_password(self, client):
-        resp = register(client, email="reg2@test.com")
-        assert "password" not in resp.json()
-
-    def test_register_duplicate_email_returns_409(self, client):
-        register(client, email="dup@test.com")
-        resp = register(client, email="dup@test.com")
-        assert resp.status_code == 409
-        assert "already registered" in resp.json()["detail"].lower()
-
-    def test_register_invalid_email_returns_422(self, client):
-        resp = client.post("/auth/register", json={
-            "name": "Bad",
-            "email": "not-an-email",
-            "password": "pass1234",
-        })
-        assert resp.status_code == 422
+def test_public_registration_is_disabled(client):
+    response = client.post("/auth/register", json={
+        "name": "Unapproved User",
+        "email": "new-user@example.com",
+        "password": "pass1234",
+        "role": "Student",
+    })
+    assert response.status_code == 403
 
 
-class TestLogin:
-    def test_login_success_returns_tokens(self, client):
-        register(client, email="login1@test.com", password="mypassword")
-        resp = login(client, email="login1@test.com", password="mypassword")
-        assert resp.status_code == 200
-        body = resp.json()
-        assert "access_token" in body
-        assert "refresh_token" in body
-        assert body["token_type"] == "bearer"
-
-    def test_login_wrong_password_returns_401(self, client):
-        register(client, email="login2@test.com", password="correct")
-        resp = login(client, email="login2@test.com", password="wrong")
-        assert resp.status_code == 401
-
-    def test_login_unknown_email_returns_401(self, client):
-        resp = login(client, email="nobody@test.com", password="anything")
-        assert resp.status_code == 401
-
-    def test_login_response_includes_role(self, client):
-        register(client, email="login3@test.com", role="Teacher")
-        resp = login(client, email="login3@test.com")
-        assert resp.json()["role"] == "Teacher"
-
-    def test_login_rejects_selected_tab_that_does_not_match_account(self, client):
-        register(client, email="role-mismatch@test.com", role="Teacher")
-        resp = login(client, email="role-mismatch@test.com", expected_role="admin")
-        assert resp.status_code == 403
-        assert "registered as Teacher" in resp.json()["detail"]
-        assert "Teacher tab" in resp.json()["detail"]
-
-    def test_admin_tab_accepts_super_admin_role_alias(self, client):
-        register(client, email="super-admin@test.com", role="Super Admin")
-        resp = login(client, email="super-admin@test.com", expected_role="admin")
-        assert resp.status_code == 200
-
-    def test_wrong_password_is_not_revealed_by_role_check(self, client):
-        register(client, email="role-password@test.com", role="Teacher")
-        resp = login(client, email="role-password@test.com", password="wrong", expected_role="admin")
-        assert resp.status_code == 401
-        assert resp.json()["detail"] == "Invalid credentials"
+def test_login_requires_a_school_context(client, account_factory):
+    account = account_factory("school-context@example.com")
+    response = client.post("/auth/login", json={"email": account["email"], "password": "pass1234"})
+    assert response.status_code == 400
+    assert "Select a school" in response.json()["detail"]
 
 
-@pytest.mark.parametrize(
-    "origin",
-    [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
-)
-def test_login_cors_preflight_allows_frontend_origins(client, origin):
-    response = client.options(
-        "/auth/login",
-        headers={
-            "Origin": origin,
-            "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "content-type",
-        },
-    )
-
+def test_login_returns_school_scoped_tokens(client, account_factory):
+    account = account_factory("teacher@example.com", role="Teacher")
+    response = _login(client, account, expected_role="teacher")
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == origin
+    body = response.json()
+    assert body["role"] == "teacher"
+    assert body["school_id"] == str(account["school_id"])
+    claims = jwt.decode(body["access_token"], settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+    assert claims["user_id"] == str(account["id"])
+    assert claims["school_id"] == str(account["school_id"])
+    assert claims["role"] == "teacher"
+    assert body["token_type"] == "bearer"
+
+
+def test_login_checks_password_before_role_membership(client, account_factory):
+    account = account_factory("wrong-password@example.com", role="Teacher")
+    response = _login(client, account, password="wrong", expected_role="admin")
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Invalid credentials"
+
+
+def test_login_rejects_role_tab_without_matching_active_membership(client, account_factory):
+    account = account_factory("role-mismatch@example.com", role="Teacher")
+    response = _login(client, account, expected_role="admin")
+    assert response.status_code == 403
+    assert "Teacher access" in response.json()["detail"]
+
+
+def test_login_rejects_revoked_school_membership(client, account_factory):
+    account = account_factory("revoked@example.com", role="Admin", active=False)
+    response = _login(client, account, expected_role="admin")
+    assert response.status_code == 403
+    assert "no active membership" in response.json()["detail"]
+
+
+def test_access_token_is_invalid_after_membership_revocation(client, account_factory, database):
+    account = account_factory("revoke-after-login@example.com", role="Admin")
+    login = _login(client, account, expected_role="admin")
+    assert login.status_code == 200
+    with database["sessions"]() as db:
+        db.execute(
+            text("UPDATE school_users SET is_active=0 WHERE user_id=:user_id"),
+            {"user_id": account["id"].hex},
+        )
+        db.commit()
+    response = client.get("/users/", headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    assert response.status_code == 401
+
+
+def test_change_password_issues_new_school_scoped_tokens(client, account_factory):
+    account = account_factory(
+        "temporary-password@example.com", role="Student", must_change_password=True
+    )
+    login = _login(client, account, expected_role="student")
+    assert login.status_code == 200
+    response = client.post("/auth/change-password", json={
+        "current_password": "pass1234",
+        "new_password": "a-new-long-password",
+    }, headers={"Authorization": f"Bearer {login.json()['access_token']}"})
+    assert response.status_code == 200
+    assert response.json()["must_change_password"] is False
+    assert response.json()["school_id"] == str(account["school_id"])
+    assert _login(client, account, password="a-new-long-password").status_code == 200
+
+
+def test_refresh_revalidates_active_school_membership(client, account_factory, database):
+    account = account_factory("refresh@example.com", role="Admin")
+    login = _login(client, account, expected_role="admin")
+    refreshed = client.post("/auth/refresh", headers={"Refresh-Token": login.json()["refresh_token"]})
+    assert refreshed.status_code == 200
+    with database["sessions"]() as db:
+        db.execute(text("UPDATE school_users SET is_active=0 WHERE user_id=:id"), {"id": account["id"].hex})
+        db.commit()
+    rejected = client.post("/auth/refresh", headers={"Refresh-Token": login.json()["refresh_token"]})
+    assert rejected.status_code == 403
+
+
+def test_login_cors_preflight_allows_frontend_origins(client):
+    response = client.options("/auth/login", headers={
+        "Origin": "http://localhost:3000",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type",
+    })
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:3000"

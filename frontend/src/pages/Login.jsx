@@ -49,10 +49,14 @@ export default function Login() {
     setLoading(true);
 
     try {
+      const schoolId = new URLSearchParams(window.location.search).get('school_id')
+        || localStorage.getItem('school_id')
+        || import.meta.env.VITE_DEFAULT_SCHOOL_ID;
       const { data } = await APIClient.post('/auth/login', {
         email: email.trim(),
         password,
         expected_role: role,
+        ...(schoolId ? { school_id: schoolId } : {}),
       });
 
       localStorage.setItem('access_token', data.access_token);
@@ -60,6 +64,7 @@ export default function Login() {
       localStorage.setItem('role', normalizeRole(data.role));
       localStorage.setItem('user_name', formatDisplayName(data.name));
       localStorage.setItem('user_email', data.email || email.trim());
+      localStorage.setItem('school_id', data.school_id);
       localStorage.setItem('must_change_password', String(Boolean(data.must_change_password)));
       initializeCurrencyPreference();
       navigate(data.must_change_password ? '/change-password' : '/dashboard');

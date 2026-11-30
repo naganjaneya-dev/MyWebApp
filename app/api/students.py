@@ -6,7 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, set_tenant_context
 from app.core.dependencies import get_current_user
 from app.core.permissions import (
     require_directory_permission,
@@ -28,85 +28,14 @@ def _split_name(full_name: str) -> tuple[str, str | None, str | None]:
 
 
 def _school_id_for_user(db: Session, current_user: dict):
-    """Resolve the caller's school without exposing records across schools.
-
-    Older local installations may not have `school_users` seed data. When
-    there is exactly one active school, it is safe to use it as the local
-    school context. Multi-school installations must have a school_users row.
-    """
-    school_id = db.execute(text("""
-        SELECT su.school_id
-        FROM school_users su
-        JOIN users u ON u.id = su.user_id
-        JOIN schools s ON s.id = su.school_id
-        WHERE lower(u.email::text) = lower(:email)
-          AND su.is_active = TRUE
-          AND s.is_active = TRUE
-        ORDER BY su.created_at
-        LIMIT 1
-    """), {"email": current_user.get("sub", "")}).scalar_one_or_none()
-
-    if school_id is not None:
-        return school_id
-
-    # Profile-created accounts (especially parent accounts provisioned while
-    # linking a student) may not have a school_users membership row in older
-    # installations. Resolve the school from the authenticated account's
-    # profile link, but only when that link identifies exactly one active
-    # school. Never guess when an account is associated with multiple schools.
-    profile_schools = db.execute(text("""
-        SELECT DISTINCT linked.school_id
-        FROM (
-            SELECT school_id FROM students
-            WHERE user_id = (SELECT id FROM users WHERE lower(email::text) = lower(:email) LIMIT 1)
-               OR lower(email::text) = lower(:email)
-            UNION
-            SELECT school_id FROM teachers
-            WHERE user_id = (SELECT id FROM users WHERE lower(email::text) = lower(:email) LIMIT 1)
-               OR lower(email::text) = lower(:email)
-            UNION
-            SELECT school_id FROM parents
-            WHERE user_id = (SELECT id FROM users WHERE lower(email::text) = lower(:email) LIMIT 1)
-               OR lower(email::text) = lower(:email)
-        ) linked
-        JOIN schools s ON s.id = linked.school_id AND s.is_active = TRUE
-        ORDER BY linked.school_id
-        LIMIT 2
-    """), {"email": current_user.get("sub", "")}).scalars().all()
-
-    if len(profile_schools) == 1:
-        return profile_schools[0]
-    if len(profile_schools) > 1:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account is linked to more than one school. Ask an administrator to assign your school access.",
-        )
-
-    active_schools = db.execute(text("""
-        SELECT id
-        FROM schools
-        WHERE is_active = TRUE
-        ORDER BY created_at
-        LIMIT 2
-    """)).scalars().all()
-
-    if len(active_schools) == 1:
-        return active_schools[0]
-    if not active_schools:
-        # The local application starts with its operational tables but may not
-        # have school seed data. Create the single local school context once so
-        # the first staff-created student can be stored normally.
-        return db.execute(text("""
-            INSERT INTO schools (name, code, is_active)
-            VALUES ('EduCore Academy', 'EDUCORE-LOCAL', TRUE)
-            ON CONFLICT (code)
-            DO UPDATE SET is_active = TRUE
-            RETURNING id
-        """)).scalar_one()
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Your account is not assigned to a school.",
-    )
+    """Use the tenant id signed into the token; never infer a school."""
+    school_id = current_user.get("school_id")
+    if not school_id:
+        raise HTTPException(status_code=403, detail="Select an active school account and sign in again.")
+    try:
+        return set_tenant_context(db, school_id)
+    except (TypeError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=403, detail="The selected school account is unavailable.") from exc
 
 
 def _current_academic_year(db: Session, school_id, today: date):
@@ -295,6 +224,7 @@ def create_student(
             email=str(payload.email),
             phone=payload.phone,
             role="Student",
+            school_id=school_id,
         )
         student_id = db.execute(text("""
             INSERT INTO students (
@@ -390,6 +320,7 @@ def create_student(
                 email=parent_email,
                 phone=parent_phone,
                 role="Parent",
+                school_id=school_id,
             )
             current_link = db.execute(text("""
                 SELECT user_id FROM parents WHERE id = :parent_id AND school_id = :school_id
@@ -540,21 +471,6 @@ def update_student(
             "transfer_certificate": payload.transfer_certificate,
             "status": payload.status,
         })
-        if existing["user_id"] is not None:
-            db.execute(text("""
-                UPDATE users
-                SET first_name = :first_name, last_name = :last_name,
-                    email = COALESCE(:email, email), phone = COALESCE(:phone, phone),
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = :user_id AND must_change_password = TRUE
-            """), {
-                "email": str(payload.email).lower() if payload.email else None,
-                "phone": payload.phone or None,
-                "first_name": first_name,
-                "last_name": last_name,
-                "user_id": existing["user_id"],
-            })
-
         academic_year_id = _current_academic_year(db, school_id, today)
         section_id = _section_for_grade(db, school_id, academic_year_id, payload.grade)
         enrollment_id = db.execute(text("""
@@ -668,6 +584,7 @@ def update_student(
                     email=parent_email,
                     phone=parent_contact,
                     role="Parent",
+                    school_id=school_id,
                 )
                 current_parent_user_id = db.execute(text("""
                     SELECT user_id FROM parents
@@ -688,19 +605,6 @@ def update_student(
                     "parent_id": parent_id,
                     "school_id": school_id,
                 })
-                db.execute(text("""
-                    UPDATE users
-                    SET first_name = :first_name, last_name = :last_name,
-                        phone = :phone, email = :email, updated_at = CURRENT_TIMESTAMP
-                    WHERE id = :user_id AND must_change_password = TRUE
-                """), {
-                    "first_name": parent_first_name,
-                    "last_name": parent_last_name,
-                    "phone": parent_contact,
-                    "email": parent_email,
-                    "user_id": parent_user_id,
-                })
-
             db.execute(text("""
                 UPDATE student_parents SET is_primary = FALSE
                 WHERE student_id = :student_id AND school_id = :school_id AND is_primary = TRUE
