@@ -36,10 +36,15 @@ export default function ChangePassword() {
       localStorage.setItem('access_token', data.access_token);
       localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('role', normalizeRole(data.role));
+      localStorage.setItem('account_role', data.account_role || localStorage.getItem('account_role') || '');
       localStorage.setItem('user_name', formatDisplayName(data.name));
       localStorage.setItem('user_email', data.email || '');
       localStorage.setItem('must_change_password', 'false');
-      navigate('/dashboard', { replace: true });
+      const landingPath = localStorage.getItem('post_login_path') === '/user-accounts'
+        ? '/user-accounts'
+        : '/dashboard';
+      localStorage.removeItem('post_login_path');
+      navigate(landingPath, { replace: true });
     } catch (requestError) {
       const detail = requestError.response?.data?.detail;
       setError(typeof detail === 'string' ? detail : 'Unable to change your password. Please try again.');

@@ -30,7 +30,7 @@ from app.repositories.user_repository import (
     UserRepository
 )
 from app.core.dependencies import get_current_user_any_state
-from app.core.permissions import normalize_role
+from app.core.permissions import normalize_role, role_key
 from app.services.profile_accounts import (
     normalize_mobile,
     phone_password_matches,
@@ -47,15 +47,21 @@ router = APIRouter(
 def _role_matches_tab(user_role: str, selected_role: str) -> bool:
     normalized_role = normalize_role(user_role)
     if selected_role == "admin":
-        return normalized_role in {"admin", "super_admin"}
+        return normalized_role == "admin"
+    if selected_role == "super_admin":
+        return normalized_role == "super_admin"
     if selected_role == "back_office":
         return normalized_role in {"back_office", "accountant"}
+    if selected_role == "staff":
+        return normalized_role in {"admin", "super_admin", "teacher", "front_office", "back_office", "accountant"}
     return normalized_role == selected_role
 
 
 def _role_label(user_role: str) -> str:
     normalized_role = normalize_role(user_role)
-    if normalized_role in {"admin", "super_admin"}:
+    if normalized_role == "super_admin":
+        return "Correspondent"
+    if normalized_role == "admin":
         return "Principal"
     return normalized_role.replace("_", " ").title() or "unassigned"
 
@@ -63,10 +69,14 @@ def _role_label(user_role: str) -> str:
 def _selected_role_label(selected_role: str) -> str:
     if selected_role == "admin":
         return "Principal"
+    if selected_role == "super_admin":
+        return "Correspondent"
+    if selected_role == "staff":
+        return "Management"
     return selected_role.replace("_", " ").title()
 
 @router.post("/refresh")
-def refresh_token(request: Request):
+def refresh_token(request: Request, db: Session = Depends(get_db)):
 
     refresh_token = request.headers.get(
         "Refresh-Token"
@@ -83,11 +93,18 @@ def refresh_token(request: Request):
             detail="Invalid refresh token"
         )
 
+    user = UserRepository.get_by_email(db, payload.get("sub", ""))
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid refresh token",
+        )
+
     access_token = create_access_token(
         {
-            "sub": payload["sub"],
-            "role": payload.get("role"),
-            "must_change_password": bool(payload.get("must_change_password")),
+            "sub": user.email,
+            "role": normalize_role(user.role),
+            "must_change_password": bool(user.must_change_password),
         }
     )
 
@@ -166,6 +183,7 @@ def login(
     token_claims = {
         "sub": user.email,
         "role": authenticated_role,
+        "account_role": role_key(user.role),
         "must_change_password": must_change_password,
     }
     access_token = create_access_token(
@@ -180,6 +198,7 @@ def login(
         "access_token": access_token,
         "refresh_token": refresh_token,
         "role": authenticated_role,
+        "account_role": role_key(user.role),
         "name": user.name,
         "email": user.email,
         "must_change_password": must_change_password,
@@ -219,11 +238,13 @@ def change_password(
     db.commit()
 
     authenticated_role = normalize_role(user.role)
-    claims = {"sub": user.email, "role": authenticated_role, "must_change_password": False}
+    account_role = role_key(user.role)
+    claims = {"sub": user.email, "role": authenticated_role, "account_role": account_role, "must_change_password": False}
     return {
         "access_token": create_access_token(claims),
         "refresh_token": create_refresh_token(claims),
         "role": authenticated_role,
+        "account_role": account_role,
         "name": user.name,
         "email": user.email,
         "must_change_password": False,

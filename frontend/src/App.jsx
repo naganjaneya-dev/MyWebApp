@@ -16,6 +16,8 @@ const Attendance = lazy(() => import('./pages/Attendance'));
 const LeaveRequests = lazy(() => import('./pages/LeaveRequests'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword'));
 const Permissions = lazy(() => import('./pages/Permissions'));
+const StaffAccounts = lazy(() => import('./pages/StaffAccounts'));
+const UserAccounts = lazy(() => import('./pages/UserAccounts'));
 const Marks = lazy(() => import('./pages/Marks'));
 
 export default function App() {
@@ -33,6 +35,8 @@ export default function App() {
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/students" element={<Students />} />
             <Route path="/teachers" element={<Teachers />} />
+            <Route path="/staff-accounts" element={<StaffAccounts />} />
+            <Route path="/user-accounts" element={<UserAccounts />} />
             <Route path="/permissions" element={<Permissions />} />
             <Route path="/fees" element={<FeePayment />} />
             <Route path="/salaries" element={<EmployeeSalaries />} />

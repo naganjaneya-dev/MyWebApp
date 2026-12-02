@@ -16,7 +16,7 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 def _report_access_required(current_user: dict, report_type: str) -> None:
     role = str(current_user.get("role", "")).strip().lower().replace("-", "_").replace(" ", "_")
     finance_report = report_type in {"fee_collection", "unpaid_students"}
-    is_admin = role in {"admin", "super_admin", "administrator", "super_administrator"}
+    is_admin = role in {"admin", "administrator"}
     is_back_office = role in {"back_office", "accountant"}
     if is_admin and not finance_report:
         return

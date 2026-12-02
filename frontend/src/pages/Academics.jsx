@@ -119,7 +119,7 @@ export default function Academics() {
   const [savingClassTeacherId, setSavingClassTeacherId] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const role = (localStorage.getItem('role') ?? '').toLowerCase();
-  const canManage = role === 'admin' || role === 'super_admin';
+  const canManage = role === 'admin';
 
   useEffect(() => {
     let active = true;

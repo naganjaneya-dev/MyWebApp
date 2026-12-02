@@ -14,7 +14,7 @@ from app.schemas.leave import AttendanceTimingRequestCreate, LeaveRequestCreate,
 
 router = APIRouter(prefix="/leave-requests", tags=["Leave requests"])
 
-ADMIN_ROLES = {"admin", "super_admin", "administrator", "super_administrator"}
+ADMIN_ROLES = {"admin", "administrator"}
 
 
 def _role(user: dict) -> str:
@@ -181,7 +181,7 @@ def list_leave_requests(
     current_user: dict = Depends(get_current_user),
 ):
     role = _role(current_user)
-    if role not in {"admin", "super_admin", "administrator", "super_administrator", "teacher", "parent"}:
+    if role not in {"admin", "administrator", "teacher", "parent"}:
         raise HTTPException(status_code=403, detail="Leave requests are not available for this account role.")
 
     school_id = _school_id_for_user(db, current_user)
@@ -644,7 +644,7 @@ def review_leave_request(
     current_user: dict = Depends(get_current_user),
 ):
     role = _role(current_user)
-    is_admin = role in {"admin", "super_admin", "administrator", "super_administrator"}
+    is_admin = role in {"admin", "administrator"}
     if not is_admin and role != "teacher":
         raise HTTPException(status_code=403, detail="Only the assigned class teacher or an administrator can review leave requests.")
 
@@ -694,7 +694,7 @@ def review_teacher_leave_request(
     current_user: dict = Depends(get_current_user),
 ):
     role = _role(current_user)
-    if role not in {"admin", "super_admin", "administrator", "super_administrator"}:
+    if role not in {"admin", "administrator"}:
         raise HTTPException(status_code=403, detail="Only an administrator can review teacher leave requests.")
 
     school_id = _school_id_for_user(db, current_user)

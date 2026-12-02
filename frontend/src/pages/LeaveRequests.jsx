@@ -29,7 +29,7 @@ const statusClasses = {
   REJECTED: 'bg-rose-50 text-rose-700',
 };
 
-const adminRoles = ['admin', 'super_admin', 'administrator', 'super_administrator'];
+const adminRoles = ['admin', 'administrator'];
 
 export default function LeaveRequests() {
   const role = (localStorage.getItem('role') ?? '').trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');

@@ -20,13 +20,16 @@ import {
 } from './Icons';
 import { currencyOptions, getCurrencyLabel, setCurrencyCode, useCurrency } from '../utils/currency';
 import { formatDisplayName, formatPrincipalAccountName } from '../utils/displayName';
-import { isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, normalizeRole } from '../utils/roles';
+import { canManageAccountPages, isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, isManagementAccount, normalizeRole } from '../utils/roles';
 import useDirectoryPermissions from '../hooks/useDirectoryPermissions';
 
 export default function Layout() {
   const { currency, isAuto } = useCurrency();
   const role = normalizeRole(localStorage.getItem('role'));
   const isAdmin = isAdministratorRole(role);
+  const isCorrespondent = role === 'super_admin';
+  const isManagement = isManagementAccount(localStorage.getItem('account_role'));
+  const canManageAccounts = canManageAccountPages(localStorage.getItem('account_role'));
   const canManageFees = isBackOfficeRole(role);
   const isFrontOffice = isFrontOfficeRole(role);
   const { permissions: directoryPermissions, loading: permissionsLoading } = useDirectoryPermissions(role);
@@ -34,11 +37,15 @@ export default function Layout() {
   const storedAccountName = isAdmin
     ? formatPrincipalAccountName(localStorage.getItem('user_name'))
     : formatDisplayName(localStorage.getItem('user_name'));
-  const accountName = storedAccountName || (isAdmin ? 'Principal' : roleName || 'School User');
+  const accountName = isManagement ? 'Management' : storedAccountName || (isAdmin ? 'Principal' : roleName || 'School User');
   const accountEmail = localStorage.getItem('user_email') || '';
   const accountInitials = accountName.split(/\s+/).filter(Boolean).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
-  const roleLabel = ['admin', 'super_admin'].includes(role)
+  const roleLabel = isManagement
+    ? 'Management'
+    : role === 'super_admin'
     ? 'Super Administrator'
+    : role === 'admin'
+    ? 'Administrator'
     : roleName || 'School User';
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -85,6 +92,8 @@ export default function Layout() {
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/students', icon: Users },
     { name: 'Teachers', href: '/teachers', icon: UserCheck },
+    { name: 'Staff Accounts', href: '/staff-accounts', icon: UserCheck },
+    { name: 'User Accounts', href: '/user-accounts', icon: Users },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
     { name: 'Attendance', href: '/attendance', icon: CheckCircle2 },
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
@@ -122,14 +131,21 @@ export default function Layout() {
     { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const studentNavigation = personalNavigation.filter((item) => item.href !== '/leave-requests' && item.href !== '/salary-slip');
-  const navigation = isAdmin ? adminNavigation : isFrontOffice ? frontOfficeNavigation : canManageFees ? backOfficeNavigation : role === 'parent' ? parentNavigation : role === 'student' ? studentNavigation : personalNavigation;
+  const managementOnlyPaths = ['/staff-accounts', '/user-accounts'];
+  const correspondentNavigation = adminNavigation.filter((item) => item.href === '/user-accounts');
+  const adminNavigationItems = isManagement
+    ? adminNavigation
+    : adminNavigation.filter((item) => !managementOnlyPaths.includes(item.href));
+  const navigation = isCorrespondent ? correspondentNavigation : isAdmin ? adminNavigationItems : isFrontOffice ? frontOfficeNavigation : canManageFees ? backOfficeNavigation : role === 'parent' ? parentNavigation : role === 'student' ? studentNavigation : personalNavigation;
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('role');
+    localStorage.removeItem('account_role');
     localStorage.removeItem('user_name');
     localStorage.removeItem('user_email');
+    localStorage.removeItem('post_login_path');
     navigate('/login');
   };
 
@@ -177,6 +193,20 @@ export default function Layout() {
       keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'],
     },
     {
+      name: 'Staff Accounts',
+      description: 'Create and deactivate staff sign-in accounts',
+      href: '/staff-accounts',
+      icon: UserCheck,
+      keywords: ['staff', 'accounts', 'account', 'access', 'login', 'employee'],
+    },
+    {
+      name: 'User Accounts',
+      description: 'Create Correspondent, Principal, Front Office, and Back Office accounts',
+      href: '/user-accounts',
+      icon: Users,
+      keywords: ['correspondent', 'super administrator', 'principal', 'front office', 'back office', 'user', 'accounts', 'login'],
+    },
+    {
       name: 'Academics',
       description: 'Manage classes, subjects, and examinations',
       href: '/academics',
@@ -207,7 +237,7 @@ export default function Layout() {
   ];
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
-  const availableSearchTargets = isAdmin ? searchTargets : isFrontOffice ? [
+  const availableSearchTargets = isCorrespondent ? searchTargets.filter((target) => target.href === '/user-accounts') : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
     { name: 'Students', description: 'View the student directory and add enrollments', href: '/students', icon: Users, keywords: ['student', 'students', 'enrollment', 'grade', 'admission'] },
     { name: 'Teachers', description: 'View the faculty directory and add teachers', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
@@ -311,10 +341,19 @@ export default function Layout() {
   if (localStorage.getItem('must_change_password') === 'true') {
     return <Navigate to="/change-password" replace />;
   }
+  if (isCorrespondent && location.pathname !== '/user-accounts') {
+    return <Navigate to="/user-accounts" replace />;
+  }
   if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/permissions' && !isFrontOffice && !isAdmin) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/staff-accounts' && !isManagement) {
+    return <Navigate to={isCorrespondent ? '/user-accounts' : '/dashboard'} replace />;
+  }
+  if (location.pathname === '/user-accounts' && !canManageAccounts) {
     return <Navigate to="/dashboard" replace />;
   }
   if (isFrontOffice && permissionsLoading && ['/students', '/teachers'].includes(location.pathname)) {
@@ -436,7 +475,7 @@ export default function Layout() {
                   }}
                   onFocus={() => searchTerm.trim() && setIsSearchOpen(true)}
                   onKeyDown={handleSearchKeyDown}
-                  placeholder={canManageFees ? 'Search fee invoices and payments...' : isAdmin || isFrontOffice ? 'Search students, teachers...' : 'Search school records...'}
+                  placeholder={isCorrespondent ? 'Search role accounts...' : canManageFees ? 'Search fee invoices and payments...' : isAdmin || isFrontOffice ? 'Search students, teachers...' : 'Search school records...'}
                   aria-label="Global search"
                   aria-controls="global-search-results"
                   aria-expanded={isSearchOpen && Boolean(normalizedSearchTerm)}

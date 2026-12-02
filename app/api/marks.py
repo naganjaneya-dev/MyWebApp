@@ -12,7 +12,7 @@ from app.schemas.marks import StudentMarksSave
 
 router = APIRouter(prefix="/marks", tags=["Marks"])
 
-ADMIN_ROLES = {"admin", "super_admin", "administrator", "super_administrator"}
+ADMIN_ROLES = {"admin", "administrator"}
 
 
 def _role(current_user: dict) -> str:

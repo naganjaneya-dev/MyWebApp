@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Shield, UserCheck, GraduationCap, Users, CreditCard, Lock, Mail, ArrowRight, CheckCircle2 } from '../components/Icons';
+import { Shield, ShieldCheck, UserCheck, GraduationCap, Users, CreditCard, Lock, Mail, ArrowRight, CheckCircle2 } from '../components/Icons';
 import APIClient from '../api/client';
 import { formatDisplayName } from '../utils/displayName';
 import { initializeCurrencyPreference } from '../utils/currency';
-import { normalizeRole } from '../utils/roles';
+import { canManageAccountPages, normalizeRole } from '../utils/roles';
 
 export default function Login() {
   const [role, setRole] = useState('admin');
@@ -16,6 +16,7 @@ export default function Login() {
 
   const handleRoleChange = (selectedRole) => {
     setRole(selectedRole);
+    setError('');
   };
 
   const getLoginErrorMessage = (requestError) => {
@@ -55,14 +56,20 @@ export default function Login() {
         expected_role: role,
       });
 
+      const authenticatedRole = normalizeRole(data.role);
       localStorage.setItem('access_token', data.access_token);
       localStorage.setItem('refresh_token', data.refresh_token);
-      localStorage.setItem('role', normalizeRole(data.role));
+      localStorage.setItem('role', authenticatedRole);
+      localStorage.setItem('account_role', data.account_role || '');
       localStorage.setItem('user_name', formatDisplayName(data.name));
       localStorage.setItem('user_email', data.email || email.trim());
       localStorage.setItem('must_change_password', String(Boolean(data.must_change_password)));
+      const landingPath = canManageAccountPages(data.account_role)
+        ? '/user-accounts'
+        : '/dashboard';
+      localStorage.setItem('post_login_path', landingPath);
       initializeCurrencyPreference();
-      navigate(data.must_change_password ? '/change-password' : '/dashboard');
+      navigate(data.must_change_password ? '/change-password' : landingPath);
     } catch (requestError) {
       setError(getLoginErrorMessage(requestError));
     } finally {
@@ -72,6 +79,7 @@ export default function Login() {
 
   const roles = [
     { id: 'admin', label: 'Principal', icon: Shield, color: 'bg-indigo-600 text-white' },
+    { id: 'super_admin', label: 'Correspondent', icon: ShieldCheck, color: 'bg-violet-700 text-white' },
     { id: 'teacher', label: 'Teacher', icon: UserCheck, color: 'bg-emerald-600 text-white' },
     { id: 'student', label: 'Student', icon: GraduationCap, color: 'bg-amber-600 text-white' },
     { id: 'parent', label: 'Parent', icon: Users, color: 'bg-purple-600 text-white' },
@@ -128,21 +136,21 @@ export default function Login() {
           </div>
 
           {/* Role selector tabs */}
-          <div className="grid grid-cols-3 gap-1.5 mb-8 bg-indigo-100/65 p-1.5 rounded-2xl ring-1 ring-indigo-100/80">
+          <div className="grid grid-cols-3 gap-1.5 mb-8 bg-indigo-100/65 p-1.5 rounded-2xl ring-1 ring-indigo-100/80 sm:grid-cols-4">
             {roles.map((r) => {
               const Icon = r.icon;
               const isSelected = role === r.id;
               return (
                 <button
                   key={r.id}
-                  type="button"
-                  onClick={() => handleRoleChange(r.id)}
-                  aria-pressed={isSelected}
                   className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-xl text-xs font-semibold transition-all duration-200 ${
-                    isSelected
+                    role === r.id
                       ? 'bg-indigo-50/90 text-indigo-700 shadow-md shadow-indigo-200/70 ring-1 ring-indigo-100'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-violet-100/55'
                   }`}
+                  type="button"
+                  onClick={() => handleRoleChange(r.id)}
+                  aria-pressed={isSelected}
                 >
                   <Icon className={`w-4 h-4 mb-1 ${isSelected ? 'text-indigo-600' : 'text-slate-500'}`} />
                   <span>{r.label}</span>
@@ -195,7 +203,9 @@ export default function Login() {
                 />
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                First sign-in? If your account has a registered mobile number, use it as your temporary password. You’ll be asked to create a new password.
+                {['admin', 'super_admin', 'teacher', 'front_office', 'back_office'].includes(role)
+                  ? 'Use the temporary password provided by your administrator. You’ll be asked to change it at first sign-in.'
+                  : 'First sign-in? If your account has a registered mobile number, use it as your temporary password. You’ll be asked to create a new password.'}
               </p>
             </div>
 

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.api.students import _school_id_for_user
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.core.permissions import require_directory_permission
+from app.core.permissions import normalize_role, require_directory_permission
 from app.schemas.academic import (
     AcademicClassCreate,
     AcademicSectionCreate,
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/academics", tags=["Academics"])
 
 
 def _admin_required(current_user: dict) -> None:
-    if str(current_user.get("role", "")).strip().lower() not in {"admin", "super_admin"}:
+    if normalize_role(current_user.get("role")) != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only administrators can manage academic records.",

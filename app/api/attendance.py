@@ -20,7 +20,7 @@ def _role(current_user: dict) -> str:
 
 
 def _is_admin(role: str) -> bool:
-    return role in {"admin", "super_admin", "administrator", "super_administrator"}
+    return role in {"admin", "administrator"}
 
 
 def _require_manager_role(current_user: dict) -> str:

@@ -127,7 +127,7 @@ def get_dashboard_summary(
     current_user: dict = Depends(get_current_user),
 ):
     """Return school-scoped administrative dashboard figures."""
-    if str(current_user.get("role", "")).strip().lower() not in {"admin", "super_admin"}:
+    if str(current_user.get("role", "")).strip().lower() != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This dashboard is for administrators.")
     school_id = _school_id_for_user(db, current_user)
     params = {"school_id": school_id}

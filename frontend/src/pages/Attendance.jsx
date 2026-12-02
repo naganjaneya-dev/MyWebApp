@@ -60,7 +60,7 @@ export default function Attendance() {
   const role = (localStorage.getItem('role') ?? '').trim().toLowerCase().replaceAll('-', '_').replaceAll(' ', '_');
   const isStudent = role === 'student';
   const isFrontOffice = role === 'front_office';
-  const isAdmin = ['admin', 'super_admin', 'administrator', 'super_administrator'].includes(role);
+  const isAdmin = ['admin', 'administrator'].includes(role);
   const [attendanceView, setAttendanceView] = useState(isFrontOffice ? 'teachers' : 'students');
   const today = useMemo(() => localDateValue(), []);
   const [selectedDate, setSelectedDate] = useState(today);

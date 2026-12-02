@@ -58,7 +58,7 @@ def get_directory_permissions(
     current_user: dict = Depends(get_current_user),
 ):
     role = normalize_role(current_user.get("role"))
-    if role not in {"admin", "super_admin", "front_office"}:
+    if role not in {"admin", "front_office"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You cannot view directory permissions.")
     school_id = _school_id_for_user(db, current_user)
     return _response(db, school_id, role)

@@ -2,18 +2,24 @@ from fastapi import HTTPException, status
 from sqlalchemy import text
 
 
+def role_key(value: object) -> str:
+    return str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+
+
 def normalize_role(value: object) -> str:
-    role = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    role = role_key(value)
     aliases = {
         "administrator": "admin",
         "principal": "admin",
+        "management": "admin",
+        "correspondent": "super_admin",
         "super_administrator": "super_admin",
     }
     return aliases.get(role, role)
 
 
 def require_administrator(current_user: dict) -> dict:
-    if normalize_role(current_user.get("role")) not in {"admin", "super_admin"}:
+    if normalize_role(current_user.get("role")) != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only administrators can perform this action.",
@@ -43,7 +49,7 @@ def require_directory_permission(
             LIMIT 1
         """), {"email": email}).scalar_one_or_none()
     role = normalize_role(stored_role if stored_role is not None else current_user.get("role"))
-    if role in {"admin", "super_admin"}:
+    if role == "admin":
         if action in {"view", "edit"}:
             return current_user
         raise HTTPException(

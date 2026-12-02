@@ -452,8 +452,11 @@ export default function Students() {
               {classSectionsError ? <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{classSectionsError}</span><button type="button" onClick={loadStudents} className="shrink-0 font-semibold underline underline-offset-2">Retry</button></div> : !configuredGrades.length && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Ask an administrator to configure class sections before enrolling students.</p>}
               {newStudent.grade && !isLkgGrade(newStudent.grade) && (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField label="Previous School Name"><input value={newStudent.previous_school_name} onChange={(event) => setNewStudent((current) => ({ ...current, previous_school_name: event.target.value }))} placeholder="Previous school name" className={inputClasses} /></FormField>
-                  <FormField label="Transfer Certificate Received"><select value={newStudent.transfer_certificate == null ? '' : newStudent.transfer_certificate ? 'YES' : 'NO'} onChange={(event) => setNewStudent((current) => ({ ...current, transfer_certificate: event.target.value === '' ? null : event.target.value === 'YES' }))} className={inputClasses}><option value="">Select status</option><option value="YES">Yes</option><option value="NO">No</option></select></FormField>
+                  <FormField label="Transfer Certificate Received"><select value={newStudent.transfer_certificate == null ? '' : newStudent.transfer_certificate ? 'YES' : 'NO'} onChange={(event) => setNewStudent((current) => {
+                    const transfer_certificate = event.target.value === '' ? null : event.target.value === 'YES';
+                    return { ...current, transfer_certificate, ...(transfer_certificate ? {} : { previous_school_name: '' }) };
+                  })} className={inputClasses}><option value="">Select status</option><option value="YES">Yes</option><option value="NO">No</option></select></FormField>
+                  {newStudent.transfer_certificate && <FormField label="Previous School Name"><input value={newStudent.previous_school_name} onChange={(event) => setNewStudent((current) => ({ ...current, previous_school_name: event.target.value }))} placeholder="Previous school name" className={inputClasses} /></FormField>}
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -532,8 +535,11 @@ export default function Students() {
               }} className={inputClasses}>{[...new Set([...configuredGrades, editStudent.grade].filter(Boolean))].map((grade) => <option key={grade} value={grade}>{grade}</option>)}</select></FormField>
               {editStudent.grade && !isLkgGrade(editStudent.grade) && (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField label="Previous School Name"><input value={editStudent.previous_school_name} onChange={(event) => setEditStudent((current) => ({ ...current, previous_school_name: event.target.value }))} placeholder="Previous school name" className={inputClasses} /></FormField>
-                  <FormField label="Transfer Certificate Received"><select value={editStudent.transfer_certificate == null ? '' : editStudent.transfer_certificate ? 'YES' : 'NO'} onChange={(event) => setEditStudent((current) => ({ ...current, transfer_certificate: event.target.value === '' ? null : event.target.value === 'YES' }))} className={inputClasses}><option value="">Select status</option><option value="YES">Yes</option><option value="NO">No</option></select></FormField>
+                  <FormField label="Transfer Certificate Received"><select value={editStudent.transfer_certificate == null ? '' : editStudent.transfer_certificate ? 'YES' : 'NO'} onChange={(event) => setEditStudent((current) => {
+                    const transfer_certificate = event.target.value === '' ? null : event.target.value === 'YES';
+                    return { ...current, transfer_certificate, ...(transfer_certificate ? {} : { previous_school_name: '' }) };
+                  })} className={inputClasses}><option value="">Select status</option><option value="YES">Yes</option><option value="NO">No</option></select></FormField>
+                  {editStudent.transfer_certificate && <FormField label="Previous School Name"><input value={editStudent.previous_school_name} onChange={(event) => setEditStudent((current) => ({ ...current, previous_school_name: event.target.value }))} placeholder="Previous school name" className={inputClasses} /></FormField>}
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">

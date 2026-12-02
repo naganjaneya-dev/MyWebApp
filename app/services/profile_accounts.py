@@ -30,7 +30,7 @@ def _roles_match(existing_role: str, requested_role: str) -> bool:
     role = normalize_role(existing_role)
     requested = normalize_role(requested_role)
     if requested == "admin":
-        return role in {"admin", "super_admin"}
+        return role == "admin"
     return role == requested
 
 
