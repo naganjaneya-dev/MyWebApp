@@ -116,6 +116,7 @@ export default function Academics() {
   const [loadError, setLoadError] = useState('');
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [deletingSubjectId, setDeletingSubjectId] = useState('');
   const [savingClassTeacherId, setSavingClassTeacherId] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
   const role = (localStorage.getItem('role') ?? '').toLowerCase();
@@ -260,6 +261,9 @@ export default function Academics() {
     && (!searchTerm || `${entry.subject_name} ${entry.teacher_name ?? ''} ${entry.room_number ?? ''}`.toLowerCase().includes(searchTerm))
   ));
   const modalSectionAssignments = (data?.assignments ?? []).filter((assignment) => assignment.section_id === form.section_id);
+  const modalTimetableSubjectOptions = (data?.subjects ?? []).filter((subject) => (
+    modalSectionAssignments.some((assignment) => assignment.subject_id === subject.id)
+  ));
 
   const openModal = (type, initialValues = {}) => {
     setFormError('');
@@ -400,6 +404,20 @@ export default function Academics() {
       setLoadError('');
     } catch (error) {
       setLoadError(apiErrorMessage(error, 'The assignment could not be removed.'));
+    }
+  };
+
+  const removeSubject = async (subject) => {
+    if (!window.confirm(`Delete subject “${subject.name}”? Subjects used by classes, homework, timetables, or exams must be removed from those records first.`)) return;
+    setDeletingSubjectId(subject.id);
+    setLoadError('');
+    try {
+      await APIClient.delete(`/academics/subjects/${subject.id}`);
+      setRefreshKey((value) => value + 1);
+    } catch (error) {
+      setLoadError(apiErrorMessage(error, 'The subject could not be deleted.'));
+    } finally {
+      setDeletingSubjectId('');
     }
   };
 
@@ -604,31 +622,36 @@ export default function Academics() {
         )}
 
         {activeTab === 'subjects' && (
-          <div className="grid gap-6 p-4 sm:p-5 xl:grid-cols-[0.85fr_1.15fr]">
-            <section>
-              <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid min-w-0 grid-cols-1 gap-6 p-4 sm:p-5 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+            <section className="min-w-0">
+              <div className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold text-slate-900">Subject catalog</h2>
                   <p className="mt-1 text-sm text-slate-500">Subjects offered by your school</p>
                 </div>
                 {canManage && (
-                  <button type="button" onClick={() => openModal('subject', { name: '', code: '', description: '' })} className="inline-flex w-full items-center !justify-center gap-2 self-start rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:self-auto">
+                  <button type="button" onClick={() => openModal('subject', { name: '', code: '', description: '' })} className="inline-flex w-full items-center !justify-center gap-2 self-stretch rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:self-auto">
                     <Plus className="h-4 w-4 shrink-0" /> <span className="block whitespace-nowrap text-sm leading-5 text-white">Add Subject</span>
                   </button>
                 )}
               </div>
               {isLoading ? <LoadingState /> : filteredSubjects.length ? (
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-3">
                   {filteredSubjects.map((subject) => (
-                    <article key={subject.id} className="rounded-2xl border border-slate-200 p-4">
-                      <div className="flex items-start justify-between gap-3">
+                    <article key={subject.id} className="min-w-0 rounded-2xl border border-slate-200 p-4">
+                      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div className="min-w-0">
-                          <h3 className="font-semibold text-slate-900">{subject.name}</h3>
+                          <h3 className="break-words font-semibold text-slate-900">{subject.name}</h3>
                           <p className="mt-1 text-xs text-slate-500">{subject.code || 'No subject code'}{subject.description ? ` · ${subject.description}` : ''}</p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
+                        <div className="flex w-full min-w-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:justify-start">
                           <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700">{subject.assigned_sections} sections</span>
-                          {canManage && <button type="button" onClick={() => openModal('subject', { id: subject.id, name: subject.name, code: subject.code ?? '', description: subject.description ?? '' })} className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">Edit</button>}
+                          {canManage && <>
+                            <button type="button" onClick={() => openModal('subject', { id: subject.id, name: subject.name, code: subject.code ?? '', description: subject.description ?? '' })} className="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50">Edit</button>
+                            <button type="button" onClick={() => removeSubject(subject)} disabled={deletingSubjectId === subject.id} className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60">
+                              {deletingSubjectId === subject.id ? 'Deleting…' : 'Delete'}
+                            </button>
+                          </>}
                         </div>
                       </div>
                     </article>
@@ -637,7 +660,7 @@ export default function Academics() {
               ) : <EmptyState title="No subjects yet" description="Add subjects, then assign them to class sections and teachers." compact />}
             </section>
 
-            <section>
+            <section className="min-w-0">
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <h2 className="text-lg font-bold text-slate-900">Teaching assignments</h2>
@@ -759,7 +782,7 @@ export default function Academics() {
                       end_time: '09:15',
                       room_number: '',
                     })}
-                    disabled={!selectedYearId || !activeTimetableSectionId || !data?.subjects?.length}
+                    disabled={!selectedYearId || !activeTimetableSectionId || !sectionAssignments.length}
                     className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Plus className="h-4 w-4" /> Add Lesson
@@ -776,7 +799,7 @@ export default function Academics() {
               <>
                 {!sectionAssignments.length && (
                   <p className="mb-4 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
-                    No subjects are assigned to this section yet. Saving the first timetable lesson will add its subject to Teaching Assignments automatically.
+                    Assign subjects to this class section in Subjects &amp; Teachers before adding timetable lessons.
                   </p>
                 )}
                 <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
@@ -1071,6 +1094,7 @@ export default function Academics() {
                 <ModalField label="Subject">
                   <select
                     required
+                    disabled={!form.section_id || !modalTimetableSubjectOptions.length}
                     value={form.subject_id ?? ''}
                     onChange={(event) => {
                       const assignment = modalSectionAssignments.find((item) => item.subject_id === event.target.value);
@@ -1078,8 +1102,8 @@ export default function Academics() {
                     }}
                     className={inputClasses}
                   >
-                    <option value="">Select an assigned subject</option>
-                    {(data?.subjects ?? []).map((subject) => <option key={subject.id} value={subject.id}>{subject.name}{subject.code ? ` (${subject.code})` : ''}</option>)}
+                    <option value="">{!form.section_id ? 'Select a class section first' : modalTimetableSubjectOptions.length ? 'Select a subject assigned to this section' : 'No subjects assigned to this section'}</option>
+                    {modalTimetableSubjectOptions.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}{subject.code ? ` (${subject.code})` : ''}</option>)}
                   </select>
                 </ModalField>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -1100,7 +1124,7 @@ export default function Academics() {
                   <ModalField label="End time"><input required type="time" min={form.start_time || undefined} value={form.end_time ?? ''} onChange={(event) => setForm({ ...form, end_time: event.target.value })} className={inputClasses} /></ModalField>
                 </div>
                 <ModalField label="Room (optional)"><input maxLength="50" value={form.room_number ?? ''} onChange={(event) => setForm({ ...form, room_number: event.target.value })} placeholder="Room 204" className={inputClasses} /></ModalField>
-                {!data?.subjects?.length && <p className="text-sm text-amber-700">Add a subject in the Subject catalog before scheduling lessons.</p>}
+                {form.section_id && !modalTimetableSubjectOptions.length && <p className="text-sm text-amber-700">Assign at least one subject to this class section in Subjects &amp; Teachers before scheduling lessons.</p>}
               </>}
 
               {modal === 'exam' && <>
@@ -1129,7 +1153,7 @@ export default function Academics() {
 
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button type="button" onClick={closeModal} disabled={isSaving} className="rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-200 disabled:opacity-50">Cancel</button>
-              <button type="submit" disabled={isSaving || (modal === 'assignment' && (!data?.summary?.sections || !data?.subjects?.length || !(form.section_ids ?? []).length || !(form.subject_ids ?? []).length)) || (modal === 'class_subjects' && (!isCurrentAcademicYear || !form.class_id || !(form.subject_ids ?? []).length)) || (modal === 'exam_subject' && (!form.class_id || !form.subject_id || !availableExamSubjectOptions.length)) || ((modal === 'timetable_entry' || modal === 'edit_timetable_entry') && !data?.subjects?.length)} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="submit" disabled={isSaving || (modal === 'assignment' && (!data?.summary?.sections || !data?.subjects?.length || !(form.section_ids ?? []).length || !(form.subject_ids ?? []).length)) || (modal === 'class_subjects' && (!isCurrentAcademicYear || !form.class_id || !(form.subject_ids ?? []).length)) || (modal === 'exam_subject' && (!form.class_id || !form.subject_id || !availableExamSubjectOptions.length)) || ((modal === 'timetable_entry' || modal === 'edit_timetable_entry') && (!form.section_id || !form.subject_id || !modalTimetableSubjectOptions.length))} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60">
                 {isSaving ? 'Saving…' : <><CheckCircle2 className="h-4 w-4" /> Save</>}
               </button>
             </div>

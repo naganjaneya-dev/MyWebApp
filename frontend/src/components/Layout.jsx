@@ -388,7 +388,7 @@ export default function Layout() {
     <div className="app-surface min-h-screen flex">
       {/* Sidebar for Desktop */}
       <aside className={`sidebar-surface fixed inset-y-0 left-0 z-50 w-[min(16rem,calc(100vw-1rem))] text-white transform transition-transform duration-300 ease-in-out md:w-64 md:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} flex flex-col`}>
-        <div className="sidebar-brand-surface h-16 flex items-center px-6 border-b border-indigo-200/15">
+        <div className="sidebar-brand-surface h-16 flex items-center justify-between px-6 border-b border-indigo-200/15">
           <div className="flex items-center space-x-3">
             <img
               src="/school-crest-logo.png"
@@ -400,6 +400,14 @@ export default function Layout() {
               <span className="block text-xs text-indigo-400 font-medium">School Management</span>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation menu"
+            className="md:hidden rounded-lg p-2 text-slate-200 transition-colors hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/60"
+          >
+            <X className="h-6 w-6" />
+          </button>
         </div>
 
         <nav className="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">

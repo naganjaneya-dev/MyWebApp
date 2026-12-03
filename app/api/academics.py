@@ -156,12 +156,14 @@ def _validate_timetable_entry(
 
 
 def _ensure_timetable_subject_assignment(db: Session, school_id, year_id, payload: TimetableEntryCreate) -> None:
-    """Keep the teaching assignments list in sync with scheduled lessons."""
-    db.execute(text("""
-        INSERT INTO class_subjects (school_id, academic_year_id, section_id, subject_id, teacher_id)
-        VALUES (:school_id, :year_id, :section_id, :subject_id, :teacher_id)
-        ON CONFLICT (section_id, subject_id)
-        DO UPDATE SET teacher_id = COALESCE(EXCLUDED.teacher_id, class_subjects.teacher_id)
+    """Require a section subject assignment and sync a selected teacher to it."""
+    result = db.execute(text("""
+        UPDATE class_subjects
+        SET teacher_id = COALESCE(:teacher_id, teacher_id)
+        WHERE school_id = :school_id
+          AND academic_year_id = :year_id
+          AND section_id = :section_id
+          AND subject_id = :subject_id
     """), {
         "school_id": school_id,
         "year_id": year_id,
@@ -169,6 +171,11 @@ def _ensure_timetable_subject_assignment(db: Session, school_id, year_id, payloa
         "subject_id": payload.subject_id,
         "teacher_id": payload.teacher_id,
     })
+    if result.rowcount == 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Assign this subject to the selected class section before scheduling a timetable lesson.",
+        )
 
 
 @router.get("")
@@ -576,6 +583,71 @@ def update_subject(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="A subject with that name or code already exists.")
+
+
+@router.delete("/subjects/{subject_id}")
+def delete_subject(
+    subject_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    _admin_required(current_user)
+    school_id = _school_id_for_user(db, current_user)
+    subject = db.execute(text("""
+        SELECT id, name
+        FROM subjects
+        WHERE school_id = :school_id AND id = :subject_id
+        FOR UPDATE
+    """), {"school_id": school_id, "subject_id": subject_id}).mappings().one_or_none()
+    if subject is None:
+        raise HTTPException(status_code=404, detail="Subject not found.")
+
+    usage = db.execute(text("""
+        SELECT
+            (SELECT COUNT(*) FROM class_subjects
+             WHERE school_id = :school_id AND subject_id = :subject_id) AS class_assignments,
+            (SELECT COUNT(*) FROM assignments
+             WHERE school_id = :school_id AND subject_id = :subject_id) AS homework_assignments,
+            (SELECT COUNT(*) FROM timetable_entries
+             WHERE school_id = :school_id AND subject_id = :subject_id) AS timetable_lessons,
+            (SELECT COUNT(*) FROM exam_subjects
+             WHERE school_id = :school_id AND subject_id = :subject_id) AS exam_schedules
+    """), {"school_id": school_id, "subject_id": subject_id}).mappings().one()
+
+    usage_labels = (
+        ("class_assignments", "class assignment"),
+        ("homework_assignments", "homework assignment"),
+        ("timetable_lessons", "timetable lesson"),
+        ("exam_schedules", "scheduled exam subject"),
+    )
+    usage_details = [
+        f"{usage[key]} {label}{'' if usage[key] == 1 else 's'}"
+        for key, label in usage_labels
+        if usage[key]
+    ]
+    if usage_details:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f'Cannot delete "{subject["name"]}" because it is still used by '
+                f'{", ".join(usage_details)}. Remove those records first.'
+            ),
+        )
+
+    try:
+        db.execute(text("""
+            DELETE FROM subjects
+            WHERE school_id = :school_id AND id = :subject_id
+        """), {"school_id": school_id, "subject_id": subject_id})
+        db.commit()
+        return {"id": str(subject_id), "message": "Subject deleted."}
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="This subject is in use by another academic record and cannot be deleted yet.",
+        )
 
 
 @router.post("/assignments", status_code=status.HTTP_201_CREATED)
