@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 
 from pydantic import BaseModel
 
@@ -67,12 +68,59 @@ class AcademicMetrics(BaseModel):
     class_breakdown: list[AcademicClassMetrics]
 
 
+class AttendanceDayMetrics(BaseModel):
+    attendance_date: date
+    recorded: int
+    present: int
+    late: int
+    half_day: int
+    attendance_rate: float | None
+
+
+class AttendanceTrendMetrics(BaseModel):
+    this_week: list[AttendanceDayMetrics]
+    last_week: list[AttendanceDayMetrics]
+
+
+class FeeCollectionMetrics(BaseModel):
+    amount_due: Decimal
+    amount_collected: Decimal
+    collection_rate: float | None
+    overdue_invoices: int
+    overdue_balance: Decimal
+
+
+class HomeworkPulseMetrics(BaseModel):
+    active_sections: int
+    sections_with_homework: int
+    assignments_this_week: int
+    coverage_rate: float | None
+
+
+class DashboardException(BaseModel):
+    id: str
+    kind: str
+    title: str
+    detail: str
+    owner: str
+    status: str
+    href: str | None = None
+    amount: Decimal | None = None
+    due_date: date | None = None
+
+
 class DashboardSummary(BaseModel):
     generated_at: datetime
     display_name: str
+    school_name: str
     academic_year: str | None
     students: StudentMetrics
     teachers: TeacherMetrics
     attendance: AttendanceMetrics
     teacher_attendance: TeacherAttendanceMetrics
     academics: AcademicMetrics
+    attendance_trend: AttendanceTrendMetrics
+    fees: FeeCollectionMetrics
+    homework: HomeworkPulseMetrics
+    open_exceptions: int
+    exceptions: list[DashboardException]

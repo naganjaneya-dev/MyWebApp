@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Users,
   GraduationCap,
@@ -18,6 +18,7 @@ import { announcements } from '../data/announcements';
 import RoleDashboard from './RoleDashboard';
 import BackOfficeDashboard from './BackOfficeDashboard';
 import FrontOfficeDashboard from './FrontOfficeDashboard';
+import PrincipalDashboard from './PrincipalDashboard';
 import { formatPrincipalAccountName } from '../utils/displayName';
 import { isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, normalizeRole } from '../utils/roles';
 
@@ -29,7 +30,11 @@ const formatDate = (dateValue) => {
 
 export default function Dashboard() {
   const role = normalizeRole(localStorage.getItem('role'));
-  if (isAdministratorRole(role)) return <AdminDashboard />;
+  const location = useLocation();
+  if (isAdministratorRole(role)) {
+    const showAnalytics = new URLSearchParams(location.search).get('view') === 'analytics';
+    return showAnalytics ? <AdminDashboard /> : <PrincipalDashboard />;
+  }
   if (isFrontOfficeRole(role)) return <FrontOfficeDashboard />;
   if (isBackOfficeRole(role)) return <BackOfficeDashboard />;
   return <RoleDashboard />;
@@ -346,6 +351,14 @@ function AdminDashboard() {
           </div>
         </div>
         <div className="relative z-10 flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard')}
+            className="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 py-2.5 rounded-xl text-sm border border-white/10 transition-colors flex items-center space-x-2"
+          >
+            <Users className="w-4 h-4" />
+            <span>Principal dashboard</span>
+          </button>
           <button
             type="button"
             onClick={() => navigate('/calendar')}

@@ -121,6 +121,330 @@ def _academic_dashboard_metrics(db: Session, school_id, academic_year_id) -> dic
     }
 
 
+def _attendance_trend(db: Session, school_id) -> dict:
+    rows = db.execute(text("""
+        WITH bounds AS (
+            SELECT date_trunc('week', CURRENT_DATE)::date AS this_monday
+        ), days AS (
+            SELECT generated_day::date AS attendance_date,
+                   CASE WHEN generated_day < bounds.this_monday THEN 'last_week' ELSE 'this_week' END AS week_scope
+            FROM bounds
+            CROSS JOIN LATERAL generate_series(
+                bounds.this_monday - INTERVAL '7 days',
+                bounds.this_monday + INTERVAL '5 days',
+                INTERVAL '1 day'
+            ) AS series(generated_day)
+            WHERE EXTRACT(ISODOW FROM generated_day) <= 6
+        )
+        SELECT days.attendance_date, days.week_scope,
+               COUNT(a.id) AS recorded,
+               COUNT(a.id) FILTER (WHERE a.status = 'PRESENT') AS present,
+               COUNT(a.id) FILTER (WHERE a.status = 'LATE') AS late,
+               COUNT(a.id) FILTER (WHERE a.status = 'HALF_DAY') AS half_day
+        FROM days
+        LEFT JOIN attendance a
+          ON a.school_id = :school_id AND a.attendance_date = days.attendance_date
+        GROUP BY days.attendance_date, days.week_scope
+        ORDER BY days.attendance_date
+    """), {"school_id": school_id}).mappings().all()
+
+    weeks = {"this_week": [], "last_week": []}
+    for row in rows:
+        recorded = int(row["recorded"] or 0)
+        present = int(row["present"] or 0)
+        late = int(row["late"] or 0)
+        half_day = int(row["half_day"] or 0)
+        attended = present + late + half_day * 0.5
+        weeks[row["week_scope"]].append({
+            "attendance_date": row["attendance_date"],
+            "recorded": recorded,
+            "present": present,
+            "late": late,
+            "half_day": half_day,
+            "attendance_rate": round(attended / recorded * 100, 1) if recorded else None,
+        })
+    return weeks
+
+
+def _homework_pulse(db: Session, school_id, academic_year_id) -> dict:
+    if academic_year_id is None:
+        return {
+            "active_sections": 0,
+            "sections_with_homework": 0,
+            "assignments_this_week": 0,
+            "coverage_rate": None,
+        }
+
+    row = _one(db, """
+        SELECT COUNT(*) AS active_sections,
+               COUNT(*) FILTER (WHERE weekly.assignments > 0) AS sections_with_homework,
+               COALESCE(SUM(weekly.assignments), 0) AS assignments_this_week
+        FROM sections sec
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) AS assignments
+            FROM assignments a
+            WHERE a.school_id = sec.school_id
+              AND a.section_id = sec.id
+              AND a.assigned_date >= CURRENT_DATE - INTERVAL '6 days'
+              AND a.assigned_date <= CURRENT_DATE
+        ) weekly ON TRUE
+        WHERE sec.school_id = :school_id AND sec.academic_year_id = :year_id
+    """, {"school_id": school_id, "year_id": academic_year_id})
+    active_sections = int(row["active_sections"] or 0)
+    sections_with_homework = int(row["sections_with_homework"] or 0)
+    return {
+        "active_sections": active_sections,
+        "sections_with_homework": sections_with_homework,
+        "assignments_this_week": int(row["assignments_this_week"] or 0),
+        "coverage_rate": round(sections_with_homework / active_sections * 100, 1) if active_sections else None,
+    }
+
+
+def _principal_dashboard_metrics(db: Session, school_id, academic_year_id) -> dict:
+    empty_fees = {
+        "amount_due": 0,
+        "amount_collected": 0,
+        "collection_rate": None,
+        "overdue_invoices": 0,
+        "overdue_balance": 0,
+    }
+    fees = empty_fees
+    if academic_year_id is not None:
+        fee_totals = _one(db, """
+            SELECT COALESCE(SUM(sf.amount_due), 0) AS amount_due,
+                   COALESCE(SUM(LEAST(sf.amount_paid, sf.amount_due)), 0) AS amount_collected,
+                   COUNT(*) FILTER (
+                       WHERE fs.due_date < CURRENT_DATE
+                         AND sf.amount_due > sf.amount_paid
+                         AND sf.status NOT IN ('WAIVED', 'CANCELLED')
+                   ) AS overdue_invoices,
+                   COALESCE(SUM(GREATEST(sf.amount_due - sf.amount_paid, 0)) FILTER (
+                       WHERE fs.due_date < CURRENT_DATE
+                         AND sf.amount_due > sf.amount_paid
+                         AND sf.status NOT IN ('WAIVED', 'CANCELLED')
+                   ), 0) AS overdue_balance
+            FROM student_fees sf
+            JOIN fee_structures fs
+              ON fs.id = sf.fee_structure_id AND fs.school_id = sf.school_id
+            WHERE sf.school_id = :school_id AND fs.academic_year_id = :year_id
+              AND sf.status NOT IN ('WAIVED', 'CANCELLED')
+        """, {"school_id": school_id, "year_id": academic_year_id})
+        amount_due = fee_totals["amount_due"] or 0
+        amount_collected = fee_totals["amount_collected"] or 0
+        fees = {
+            "amount_due": amount_due,
+            "amount_collected": amount_collected,
+            "collection_rate": round(float(amount_collected / amount_due) * 100, 1) if amount_due else None,
+            "overdue_invoices": int(fee_totals["overdue_invoices"] or 0),
+            "overdue_balance": fee_totals["overdue_balance"] or 0,
+        }
+
+    absence_count = int(_one(db, """
+        SELECT COUNT(*) AS total
+        FROM (
+            SELECT a.student_id
+            FROM attendance a
+            JOIN students s ON s.school_id = a.school_id AND s.id = a.student_id
+            WHERE a.school_id = :school_id
+              AND s.status = 'ACTIVE'
+              AND a.attendance_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE
+              AND a.status = 'ABSENT'
+              AND NULLIF(BTRIM(a.remarks), '') IS NULL
+            GROUP BY a.student_id
+            HAVING COUNT(DISTINCT a.attendance_date) >= 3
+        ) unexplained_absences
+    """, {"school_id": school_id})["total"] or 0)
+    absence_rows = [dict(row) for row in db.execute(text("""
+        SELECT a.student_id::text AS student_id,
+               concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS student_name,
+               c.name AS class_name, sec.name AS section_name,
+               concat_ws(' ', teacher.first_name, teacher.last_name) AS class_teacher_name,
+               COUNT(DISTINCT a.attendance_date) AS absent_days
+        FROM attendance a
+        JOIN students s ON s.school_id = a.school_id AND s.id = a.student_id
+        LEFT JOIN LATERAL (
+            SELECT se.section_id
+            FROM student_enrollments se
+            LEFT JOIN academic_years ay ON ay.school_id = se.school_id AND ay.id = se.academic_year_id
+            WHERE se.school_id = s.school_id AND se.student_id = s.id AND se.status = 'ACTIVE'
+            ORDER BY COALESCE(ay.is_current, FALSE) DESC, ay.start_date DESC NULLS LAST,
+                     se.enrollment_date DESC, se.created_at DESC
+            LIMIT 1
+        ) enrollment ON TRUE
+        LEFT JOIN sections sec ON sec.school_id = s.school_id AND sec.id = enrollment.section_id
+        LEFT JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+        LEFT JOIN teachers teacher ON teacher.school_id = sec.school_id AND teacher.id = sec.class_teacher_id
+        WHERE a.school_id = :school_id
+          AND s.status = 'ACTIVE'
+          AND a.attendance_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE
+          AND a.status = 'ABSENT'
+          AND NULLIF(BTRIM(a.remarks), '') IS NULL
+        GROUP BY a.student_id, s.first_name, s.middle_name, s.last_name,
+                 c.name, sec.name, teacher.first_name, teacher.last_name
+        HAVING COUNT(DISTINCT a.attendance_date) >= 3
+        ORDER BY absent_days DESC, s.first_name, s.last_name
+        LIMIT 4
+    """), {"school_id": school_id}).mappings().all()]
+
+    fee_rows = []
+    if academic_year_id is not None:
+        fee_rows = [dict(row) for row in db.execute(text("""
+            SELECT sf.id::text AS invoice_id,
+                   concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS student_name,
+                   ft.name AS fee_title,
+                   fs.due_date,
+                   sf.amount_paid,
+                   GREATEST(sf.amount_due - sf.amount_paid, 0) AS amount
+            FROM student_fees sf
+            JOIN students s ON s.school_id = sf.school_id AND s.id = sf.student_id
+            JOIN fee_structures fs ON fs.school_id = sf.school_id AND fs.id = sf.fee_structure_id
+            JOIN fee_types ft ON ft.school_id = fs.school_id AND ft.id = fs.fee_type_id
+            WHERE sf.school_id = :school_id AND fs.academic_year_id = :year_id
+              AND fs.due_date < CURRENT_DATE
+              AND sf.amount_due > sf.amount_paid
+              AND sf.status NOT IN ('WAIVED', 'CANCELLED')
+            ORDER BY fs.due_date, s.first_name, s.last_name
+            LIMIT 4
+        """), {"school_id": school_id, "year_id": academic_year_id}).mappings().all()]
+
+    homework_gap_count = 0
+    homework_gap_rows = []
+    if academic_year_id is not None:
+        homework_gap_count = int(_one(db, """
+            SELECT COUNT(*) AS total
+            FROM (
+                SELECT DISTINCT sec.id, cs.subject_id
+                FROM class_subjects cs
+                JOIN sections sec
+                  ON sec.school_id = cs.school_id AND sec.id = cs.section_id
+                WHERE cs.school_id = :school_id
+                  AND cs.academic_year_id = :year_id
+                  AND EXISTS (
+                      SELECT 1 FROM assignments prior
+                      WHERE prior.school_id = cs.school_id
+                        AND prior.section_id = cs.section_id
+                        AND prior.subject_id = cs.subject_id
+                        AND prior.assigned_date BETWEEN CURRENT_DATE - INTERVAL '13 days'
+                                                    AND CURRENT_DATE - INTERVAL '7 days'
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM assignments recent
+                      WHERE recent.school_id = cs.school_id
+                        AND recent.section_id = cs.section_id
+                        AND recent.subject_id = cs.subject_id
+                        AND recent.assigned_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE
+                  )
+            ) sections_without_update
+        """, {"school_id": school_id, "year_id": academic_year_id})["total"] or 0)
+        homework_gap_rows = [dict(row) for row in db.execute(text("""
+            SELECT DISTINCT ON (sec.id, cs.subject_id)
+                   sec.id::text AS section_id, sub.name AS subject_name,
+                   c.name AS class_name, sec.name AS section_name,
+                   COALESCE(NULLIF(concat_ws(' ', teacher.first_name, teacher.last_name), ''),
+                            NULLIF(concat_ws(' ', class_teacher.first_name, class_teacher.last_name), '')) AS owner_name
+            FROM class_subjects cs
+            JOIN sections sec
+              ON sec.school_id = cs.school_id AND sec.id = cs.section_id
+            JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
+            JOIN subjects sub ON sub.school_id = cs.school_id AND sub.id = cs.subject_id
+            LEFT JOIN teachers teacher ON teacher.school_id = cs.school_id AND teacher.id = cs.teacher_id
+            LEFT JOIN teachers class_teacher ON class_teacher.school_id = sec.school_id AND class_teacher.id = sec.class_teacher_id
+            WHERE cs.school_id = :school_id AND cs.academic_year_id = :year_id
+              AND EXISTS (
+                  SELECT 1 FROM assignments prior
+                  WHERE prior.school_id = cs.school_id
+                    AND prior.section_id = cs.section_id
+                    AND prior.subject_id = cs.subject_id
+                    AND prior.assigned_date BETWEEN CURRENT_DATE - INTERVAL '13 days'
+                                                AND CURRENT_DATE - INTERVAL '7 days'
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM assignments recent
+                  WHERE recent.school_id = cs.school_id
+                    AND recent.section_id = cs.section_id
+                    AND recent.subject_id = cs.subject_id
+                    AND recent.assigned_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE
+              )
+            ORDER BY sec.id, cs.subject_id, (cs.teacher_id = sec.class_teacher_id) DESC
+            LIMIT 4
+        """), {"school_id": school_id, "year_id": academic_year_id}).mappings().all()]
+
+    leave_totals = _one(db, """
+        SELECT
+            (SELECT COUNT(*) FROM student_leave_requests
+             WHERE school_id = :school_id AND status = 'PENDING')
+          + (SELECT COUNT(*) FROM teacher_leave_requests
+             WHERE school_id = :school_id AND status = 'PENDING') AS total
+    """, {"school_id": school_id})
+    leave_rows = [dict(row) for row in db.execute(text("""
+        SELECT lr.id::text AS request_id,
+               concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS person_name,
+               'Student' AS person_type, lr.from_date, lr.to_date, lr.created_at
+        FROM student_leave_requests lr
+        JOIN students s ON s.school_id = lr.school_id AND s.id = lr.student_id
+        WHERE lr.school_id = :school_id AND lr.status = 'PENDING'
+        UNION ALL
+        SELECT lr.id::text AS request_id,
+               concat_ws(' ', t.first_name, t.last_name) AS person_name,
+               'Teacher' AS person_type, lr.from_date, lr.to_date, lr.created_at
+        FROM teacher_leave_requests lr
+        JOIN teachers t ON t.school_id = lr.school_id AND t.id = lr.teacher_id
+        WHERE lr.school_id = :school_id AND lr.status = 'PENDING'
+        ORDER BY created_at DESC
+        LIMIT 4
+    """), {"school_id": school_id}).mappings().all()]
+
+    exceptions = [
+        {
+            "id": f"attendance:{row['student_id']}",
+            "kind": "attendance",
+            "title": f"{row['student_name']} absent {int(row['absent_days'])} days without a reason",
+            "detail": " · ".join(value for value in (row["class_name"], row["section_name"]) if value) or "Class assignment unavailable",
+            "owner": row["class_teacher_name"] or "Class teacher",
+            "status": "Open",
+            "href": "/attendance",
+        }
+        for row in absence_rows
+    ]
+    exceptions.extend({
+        "id": f"fee:{row['invoice_id']}",
+        "kind": "fee",
+        "title": f"Fee follow-up · {row['student_name']}",
+        "detail": row["fee_title"],
+        "owner": "Accounts",
+        "status": "In progress" if row["amount_paid"] > 0 else "Open",
+        "amount": row["amount"],
+        "due_date": row["due_date"],
+    } for row in fee_rows)
+    exceptions.extend({
+        "id": f"homework:{row['section_id']}:{row['subject_name']}",
+        "kind": "homework",
+        "title": f"Homework not updated · {row['class_name']} {row['section_name']} {row['subject_name']}",
+        "detail": "No assignment posted in the last 7 days",
+        "owner": row["owner_name"] or "Subject teacher",
+        "status": "Open",
+        "href": "/academics",
+    } for row in homework_gap_rows)
+    exceptions.extend({
+        "id": f"leave:{row['request_id']}",
+        "kind": "leave",
+        "title": f"{row['person_type']} leave request · {row['person_name']}",
+        "detail": f"{row['from_date']} to {row['to_date']}",
+        "owner": "Principal",
+        "status": "Open",
+        "href": "/leave-requests",
+    } for row in leave_rows)
+
+    return {
+        "school_name": db.execute(text("SELECT name FROM schools WHERE id = :school_id"), {"school_id": school_id}).scalar_one_or_none() or "School",
+        "attendance_trend": _attendance_trend(db, school_id),
+        "fees": fees,
+        "homework": _homework_pulse(db, school_id, academic_year_id),
+        "open_exceptions": absence_count + int(fees["overdue_invoices"] or 0) + homework_gap_count + int(leave_totals["total"] or 0),
+        "exceptions": exceptions[:8],
+    }
+
+
 @router.get("/summary", response_model=DashboardSummary)
 def get_dashboard_summary(
     db: Session = Depends(get_db),
@@ -212,6 +536,11 @@ def get_dashboard_summary(
         school_id,
         active_academic_year["id"] if active_academic_year else None,
     )
+    principal_metrics = _principal_dashboard_metrics(
+        db,
+        school_id,
+        active_academic_year["id"] if active_academic_year else None,
+    )
 
     recorded = int(attendance["recorded"] or 0)
     attended_equivalents = (
@@ -223,6 +552,7 @@ def get_dashboard_summary(
     return {
         "generated_at": datetime.now(timezone.utc),
         "display_name": identity or "Principal",
+        "school_name": principal_metrics["school_name"],
         "academic_year": academic_year,
         "students": {key: int(value or 0) for key, value in students.items()},
         "teachers": {key: int(value or 0) for key, value in teachers.items()},
@@ -253,6 +583,11 @@ def get_dashboard_summary(
             ) if teacher_attendance["eligible"] else None,
         },
         "academics": academics,
+        "attendance_trend": principal_metrics["attendance_trend"],
+        "fees": principal_metrics["fees"],
+        "homework": principal_metrics["homework"],
+        "open_exceptions": principal_metrics["open_exceptions"],
+        "exceptions": principal_metrics["exceptions"],
     }
 
 
