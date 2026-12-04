@@ -1,7 +1,10 @@
+import csv
+import io
 from datetime import date
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -272,14 +275,17 @@ def list_students(
     return rows
 
 
-@router.post("", response_model=StudentDirectoryItem, status_code=status.HTTP_201_CREATED)
-def create_student(
+def _create_student_record(
     payload: StudentCreate,
-    db: Session = Depends(get_db),
-    current_user: dict = Depends(get_current_user),
+    db: Session,
+    current_user: dict,
+    *,
+    commit: bool,
+    school_id=None,
 ):
-    school_id = _school_id_for_user(db, current_user)
-    require_directory_permission(db, current_user, school_id, "students", "add")
+    if school_id is None:
+        school_id = _school_id_for_user(db, current_user)
+        require_directory_permission(db, current_user, school_id, "students", "add")
     today = date.today()
     first_name, middle_name, last_name = payload.name, None, payload.surname
     student_name = f"{payload.name} {payload.surname}".strip()
@@ -432,7 +438,8 @@ def create_student(
         row = db.execute(text(_student_select("""
             WHERE s.id = :student_id AND s.school_id = :school_id
         """)), {"student_id": student_id, "school_id": school_id}).mappings().one()
-        db.commit()
+        if commit:
+            db.commit()
         return row
     except IntegrityError:
         db.rollback()
@@ -443,6 +450,154 @@ def create_student(
     except Exception:
         db.rollback()
         raise
+
+
+@router.post("", response_model=StudentDirectoryItem, status_code=status.HTTP_201_CREATED)
+def create_student(
+    payload: StudentCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    return _create_student_record(payload, db, current_user, commit=True)
+
+
+@router.post("/import")
+async def import_students(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    school_id = _school_id_for_user(db, current_user)
+    require_directory_permission(db, current_user, school_id, "students", "add")
+
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=415, detail="Upload a CSV file (.csv).")
+
+    contents = await file.read(5 * 1024 * 1024 + 1)
+    if len(contents) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="The CSV file must be 5 MB or smaller.")
+    try:
+        csv_text = contents.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise HTTPException(status_code=422, detail="Save the CSV file as UTF-8 and try again.") from error
+
+    reader = csv.DictReader(io.StringIO(csv_text, newline=""))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=422, detail="The CSV file is empty or has no header row.")
+
+    headers = [header.strip().lower() if header else "" for header in reader.fieldnames]
+    if len(headers) != len(set(headers)):
+        raise HTTPException(status_code=422, detail="The CSV contains duplicate column names.")
+    reader.fieldnames = headers
+
+    fields = set(StudentCreate.model_fields)
+    required_fields = {
+        "name", "surname", "grade", "email", "phone", "parent_name", "parent_email",
+    }
+    missing_fields = sorted(required_fields - set(headers))
+    unknown_fields = sorted(set(headers) - fields)
+    if missing_fields or unknown_fields:
+        messages = []
+        if missing_fields:
+            messages.append(f"Missing required columns: {', '.join(missing_fields)}.")
+        if unknown_fields:
+            messages.append(f"Unknown columns: {', '.join(unknown_fields)}.")
+        raise HTTPException(status_code=422, detail=" ".join(messages))
+
+    valid_rows = []
+    row_errors = []
+    seen_emails = set()
+    try:
+        for row_index, raw_row in enumerate(reader, start=2):
+            if row_index > 1001:
+                raise HTTPException(status_code=413, detail="A CSV import can contain at most 1,000 student rows.")
+            if None in raw_row:
+                row_errors.append({"row": row_index, "errors": ["The row has more values than there are columns."]})
+                continue
+            if not any(str(value or "").strip() for value in raw_row.values()):
+                continue
+
+            values = {
+                key: (str(value).strip() or None) if value is not None else None
+                for key, value in raw_row.items()
+            }
+            gender = str(values.get("gender") or "").strip().lower().replace("-", "_")
+            gender_aliases = {
+                "male": "MALE",
+                "female": "FEMALE",
+                "other": "OTHER",
+                "prefer not to say": "PREFER_NOT_TO_SAY",
+                "prefer_not_to_say": "PREFER_NOT_TO_SAY",
+            }
+            if gender:
+                values["gender"] = gender_aliases.get(gender, gender.upper())
+
+            country = values.get("country")
+            if country and (len(country) != 2 or not country.isalpha()):
+                row_errors.append({"row": row_index, "errors": ["country must be a two-letter country code, such as IN."]})
+                continue
+            if country:
+                values["country"] = country.upper()
+
+            transfer_certificate = str(values.get("transfer_certificate") or "").strip().lower()
+            if transfer_certificate:
+                if transfer_certificate in {"yes", "true", "1"}:
+                    values["transfer_certificate"] = True
+                elif transfer_certificate in {"no", "false", "0"}:
+                    values["transfer_certificate"] = False
+                else:
+                    row_errors.append({"row": row_index, "errors": ["transfer_certificate must be Yes or No."]})
+                    continue
+
+            try:
+                student = StudentCreate.model_validate(values)
+            except ValidationError as error:
+                errors = [
+                    f"{'.'.join(str(part) for part in issue['loc'])}: {issue['msg'].removeprefix('Value error, ')}"
+                    for issue in error.errors()
+                ]
+                row_errors.append({"row": row_index, "errors": errors})
+                continue
+
+            normalized_email = str(student.email).lower()
+            if normalized_email in seen_emails:
+                row_errors.append({"row": row_index, "errors": ["Student email is repeated in this file."]})
+                continue
+            seen_emails.add(normalized_email)
+            valid_rows.append((row_index, student))
+    except csv.Error as error:
+        raise HTTPException(status_code=422, detail=f"Could not parse the CSV file: {error}") from error
+
+    if not valid_rows and not row_errors:
+        raise HTTPException(status_code=422, detail="The CSV does not contain any student rows.")
+
+    existing_emails = {
+        str(email).lower()
+        for email in db.execute(text("""
+            SELECT email::text FROM students WHERE school_id = :school_id
+        """), {"school_id": school_id}).scalars().all()
+    }
+    for row_index, student in valid_rows:
+        if str(student.email).lower() in existing_emails:
+            row_errors.append({"row": row_index, "errors": ["A student with this email already exists in this school."]})
+
+    if row_errors:
+        raise HTTPException(
+            status_code=422,
+            detail={"message": "Correct the listed rows and upload the CSV again. No students were imported.", "rows": row_errors},
+        )
+
+    try:
+        imported_rows = [
+            _create_student_record(student, db, current_user, commit=False, school_id=school_id)
+            for _row_index, student in valid_rows
+        ]
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {"imported": len(imported_rows), "students": [dict(row) for row in imported_rows]}
 
 
 @router.put("/{student_id}", response_model=StudentDirectoryItem)

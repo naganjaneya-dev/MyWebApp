@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Users,
@@ -11,6 +11,8 @@ import {
   Mail,
   Phone,
   X,
+  Download,
+  FileText,
 } from '../components/Icons';
 import APIClient from '../api/client';
 import PhoneNumberInput from '../components/PhoneNumberInput';
@@ -92,6 +94,10 @@ export default function Teachers() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importSuccess, setImportSuccess] = useState('');
+  const importFileRef = useRef(null);
   const [newTeacher, setNewTeacher] = useState(blankTeacher);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -168,6 +174,37 @@ export default function Teachers() {
       setFormError(getApiError(error, 'The teacher could not be saved. Please try again.'));
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleImportTeachers = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsImporting(true);
+    setImportError('');
+    setImportSuccess('');
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const { data } = await APIClient.post('/teachers/import', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setImportSuccess(`${data.imported} teacher${data.imported === 1 ? '' : 's'} imported successfully.`);
+      await loadTeachers();
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      if (detail && typeof detail === 'object' && Array.isArray(detail.rows)) {
+        setImportError([
+          detail.message || 'Correct the CSV rows and upload the file again.',
+          ...detail.rows.map((row) => `Row ${row.row}: ${row.errors.join(' ')}`),
+        ].join('\n'));
+      } else {
+        setImportError(typeof detail === 'string' ? detail : 'The CSV could not be imported. Check the file and try again.');
+      }
+    } finally {
+      setIsImporting(false);
     }
   };
 
@@ -257,15 +294,28 @@ export default function Teachers() {
           <h1 className="text-2xl font-bold text-slate-900">Teacher Directory</h1>
           <p className="text-sm text-slate-500">{canAddTeachers ? 'Review faculty records and add new teachers.' : 'Manage staff profiles, school roles, and contact details.'}</p>
         </div>
-        {canAddTeachers && <button
-          type="button"
-          onClick={openAddTeacherModal}
-          className="flex items-center space-x-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-700"
-        >
-          <Plus className="h-5 w-5" />
-          <span>Add New Teacher</span>
-        </button>}
+        {canAddTeachers && <div className="flex flex-wrap items-center gap-2">
+          <input ref={importFileRef} type="file" accept=".csv,text/csv" onChange={handleImportTeachers} className="hidden" aria-label="Choose teacher CSV file" />
+          <button type="button" onClick={() => importFileRef.current?.click()} disabled={isImporting} className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60">
+            <FileText className="h-4 w-4" />{isImporting ? 'Importing...' : 'Import CSV'}
+          </button>
+          <a href="/teacher-import-template.csv" download className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50">
+            <Download className="h-4 w-4" />Template
+          </a>
+          <button
+            type="button"
+            onClick={openAddTeacherModal}
+            className="flex items-center space-x-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-700"
+          >
+            <Plus className="h-5 w-5" />
+            <span>Add New Teacher</span>
+          </button>
+        </div>}
       </div>
+
+      {canAddTeachers && <p className="-mt-5 text-xs text-slate-500">Import a UTF-8 CSV from the template. Required: name, surname, specialty, email, and phone. Use YYYY-MM-DD for dates.</p>}
+      {importSuccess && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">{importSuccess}</div>}
+      {importError && <div role="alert" className="whitespace-pre-line rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700">{importError}</div>}
 
       <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
         <div className="relative w-full md:w-96">
