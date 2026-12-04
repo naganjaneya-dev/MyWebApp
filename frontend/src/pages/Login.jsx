@@ -99,7 +99,7 @@ export default function Login() {
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-br from-black/50 via-black/35 to-black/55" />
 
         <div className="relative z-10 flex items-center space-x-3">
-          <img src="/school-crest-logo.png" alt="School crest" className="h-14 w-14 shrink-0 object-contain drop-shadow-lg" />
+          <img src="/school-crest-logo.png" alt="Ranji School Info seal" className="h-14 w-14 shrink-0 object-contain drop-shadow-lg" />
           <div>
             <h1 className="text-2xl font-extrabold text-white tracking-tight m-0">Education Academy</h1>
             <p className="text-xs text-indigo-300 font-medium tracking-wide uppercase">Next-Gen School Management Platform</p>

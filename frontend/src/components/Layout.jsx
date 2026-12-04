@@ -392,7 +392,7 @@ export default function Layout() {
           <div className="flex items-center space-x-3">
             <img
               src="/school-crest-logo.png"
-              alt="Education school crest"
+              alt="Ranji School Info seal"
               className="h-10 w-10 shrink-0 object-contain drop-shadow-lg"
             />
             <div>
