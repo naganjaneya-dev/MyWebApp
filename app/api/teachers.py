@@ -28,6 +28,7 @@ def _teacher_select(where_clause: str) -> str:
             t.id,
             t.employee_number,
             concat_ws(' ', t.first_name, t.last_name) AS name,
+            t.teacher_category,
             COALESCE(t.designation, 'Not assigned') AS specialty,
             t.years_of_experience,
             t.email::text AS email,
@@ -88,12 +89,12 @@ def _create_teacher_record(
         teacher_id = db.execute(text("""
             INSERT INTO teachers (
                 school_id, employee_number, first_name, last_name,
-                email, phone, joining_date, designation, status, user_id,
+                email, phone, joining_date, designation, teacher_category, status, user_id,
                 date_of_birth, gender, address, nationality, state, mother_tongue,
                 blood_group, aadhaar_id, years_of_experience
             ) VALUES (
                 :school_id, :employee_number, :first_name, :last_name,
-                :email, :phone, :joining_date, :designation, 'ACTIVE', :user_id,
+                :email, :phone, :joining_date, :designation, :teacher_category, 'ACTIVE', :user_id,
                 :date_of_birth, :gender, :address, :nationality, :state, :mother_tongue,
                 :blood_group, :aadhaar_id, :years_of_experience
             )
@@ -107,6 +108,7 @@ def _create_teacher_record(
             "phone": payload.phone,
             "joining_date": today,
             "designation": payload.specialty,
+            "teacher_category": payload.teacher_category,
             "user_id": user_id,
             "date_of_birth": payload.date_of_birth,
             "gender": payload.gender,
@@ -287,6 +289,7 @@ def update_teacher(
             SET first_name = :first_name,
                 last_name = :last_name,
                 designation = :designation,
+                teacher_category = COALESCE(:teacher_category, teacher_category),
                 email = :email,
                 phone = :phone,
                 date_of_birth = :date_of_birth,
@@ -307,6 +310,7 @@ def update_teacher(
             "first_name": first_name,
             "last_name": last_name,
             "designation": payload.specialty,
+            "teacher_category": payload.teacher_category,
             "email": str(payload.email).lower() if payload.email else None,
             "phone": payload.phone or None,
             "date_of_birth": payload.date_of_birth,

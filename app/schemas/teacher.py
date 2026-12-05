@@ -7,12 +7,22 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.schemas.phone import validate_phone_number
 from app.schemas.person_name import validate_person_name
 
+TeacherCategory = Literal[
+    "Principal",
+    "PGT Teacher",
+    "TGT Teacher",
+    "PRT Teacher",
+    "Office and Admin",
+    "Support Staff",
+]
+
 
 class TeacherCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     name: str = Field(min_length=1, max_length=150)
     surname: str = Field(min_length=1, max_length=150)
+    teacher_category: TeacherCategory | None = None
     specialty: str = Field(min_length=2, max_length=100)
     years_of_experience: float | None = Field(default=None, ge=0, le=60)
     email: EmailStr
@@ -69,6 +79,7 @@ class TeacherUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     full_name: str = Field(min_length=2, max_length=200)
+    teacher_category: TeacherCategory | None = None
     specialty: str = Field(min_length=2, max_length=100)
     years_of_experience: float | None = Field(default=None, ge=0, le=60)
     email: EmailStr | None = None
@@ -126,6 +137,7 @@ class TeacherDirectoryItem(BaseModel):
     id: UUID
     employee_number: str
     name: str
+    teacher_category: TeacherCategory | None = None
     specialty: str
     years_of_experience: float | None = None
     email: EmailStr | None

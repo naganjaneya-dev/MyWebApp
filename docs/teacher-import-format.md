@@ -7,6 +7,7 @@ Keep the first row as the column names in the template. Required columns are `na
 | Column | Format / example |
 | --- | --- |
 | `name`, `surname` | Teacher's given name and surname, e.g. `Asha`, `Raman` |
+| `teacher_category` | Optional role: `Principal`, `PGT Teacher`, `TGT Teacher`, `PRT Teacher`, `Office and Admin`, or `Support Staff` |
 | `specialty` | Subject or area, e.g. `Mathematics` |
 | `years_of_experience` | Number from 0 to 60; decimals are allowed, e.g. `4.5` |
 | `email` | Valid email address; must be unique for a teacher in this school |

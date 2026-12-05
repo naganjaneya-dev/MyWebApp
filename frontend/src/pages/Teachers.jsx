@@ -22,6 +22,7 @@ import useDirectoryPermissions from '../hooks/useDirectoryPermissions';
 const blankTeacher = {
   name: '',
   surname: '',
+  teacher_category: '',
   specialty: '',
   years_of_experience: '',
   email: '',
@@ -35,6 +36,15 @@ const blankTeacher = {
   blood_group: '',
   aadhaar_id: '',
 };
+
+const teacherCategories = [
+  'Principal',
+  'PGT Teacher',
+  'TGT Teacher',
+  'PRT Teacher',
+  'Office and Admin',
+  'Support Staff',
+];
 
 const suggestedSpecialties = [
   'Biology', 'Chemistry', 'Computer Science', 'English', 'History', 'Literature',
@@ -163,6 +173,7 @@ export default function Teachers() {
     try {
       const { data } = await APIClient.post('/teachers', {
         ...newTeacher,
+        teacher_category: newTeacher.teacher_category || null,
         years_of_experience: newTeacher.years_of_experience === '' ? null : Number(newTeacher.years_of_experience),
         date_of_birth: newTeacher.date_of_birth || null,
         gender: newTeacher.gender || null,
@@ -213,6 +224,7 @@ export default function Teachers() {
     setEditingTeacher(teacher);
     setEditTeacher({
       full_name: teacher.name,
+      teacher_category: teacher.teacher_category ?? '',
       specialty: teacher.specialty === 'Not assigned' ? '' : teacher.specialty,
       years_of_experience: teacher.years_of_experience ?? '',
       email: teacher.email ?? '',
@@ -239,6 +251,7 @@ export default function Teachers() {
     try {
       const { data } = await APIClient.put(`/teachers/${editingTeacher.id}`, {
         ...editTeacher,
+        teacher_category: editTeacher.teacher_category || null,
         years_of_experience: editTeacher.years_of_experience === '' ? null : Number(editTeacher.years_of_experience),
         email: editTeacher.email.trim() || null,
         phone: editTeacher.phone.trim() || null,
@@ -274,6 +287,7 @@ export default function Teachers() {
     const normalizedSearchTerm = searchTerm.toLowerCase();
     const matchesSearch = [
       teacher.name,
+      teacher.teacher_category ?? '',
       teacher.specialty,
       teacher.email ?? '',
       teacher.phone ?? '',
@@ -362,7 +376,10 @@ export default function Teachers() {
                       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-base font-bold text-white shadow-md shadow-emerald-600/20">{initials(teacher.name)}</div>
                       <div className="min-w-0">
                         <h2 className="truncate text-base font-bold text-slate-900">{teacher.name}</h2>
-                        <span className="inline-block max-w-full truncate rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600">{teacher.specialty}</span>
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          <span className="inline-block max-w-full truncate rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{teacher.teacher_category || 'Category not assigned'}</span>
+                          <span className="inline-block max-w-full truncate rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600">{teacher.specialty}</span>
+                        </div>
                       </div>
                     </div>
                     <span className={`inline-flex shrink-0 items-center space-x-1 rounded-full px-2.5 py-1 text-xs font-semibold ${teacher.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
@@ -413,12 +430,18 @@ export default function Teachers() {
               {formError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{formError}</div>}
               <div className="border-b border-slate-100 pb-2">
                 <h3 className="text-sm font-bold text-slate-900">Teacher details</h3>
-                <p className="mt-1 text-xs text-slate-500">Name, surname, subject specialty, Teacher Email ID, and Teacher Contact Number are required.</p>
+                <p className="mt-1 text-xs text-slate-500">Name, surname, teacher category, subject specialty, Teacher Email ID, and Teacher Contact Number are required.</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Surname"><input required {...personNameInputProps} value={newTeacher.surname} onChange={(event) => setNewTeacher((current) => ({ ...current, surname: event.target.value }))} placeholder="e.g. O'Connor" className={inputClasses} /></FormField>
                 <FormField label="Name"><input required {...personNameInputProps} value={newTeacher.name} onChange={(event) => setNewTeacher((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Anne-Marie" className={inputClasses} /></FormField>
               </div>
+              <FormField label="Teacher Category (Role)">
+                <select required value={newTeacher.teacher_category} onChange={(event) => setNewTeacher((current) => ({ ...current, teacher_category: event.target.value }))} className={inputClasses}>
+                  <option value="">Select teacher category</option>
+                  {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </FormField>
               <FormField label="Subject Specialty"><input required list="teacher-specialties" value={newTeacher.specialty} onChange={(event) => setNewTeacher((current) => ({ ...current, specialty: event.target.value }))} placeholder="e.g. Mathematics" className={inputClasses} /><datalist id="teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>
               <FormField label="Years of Experience"><input type="number" inputMode="decimal" min="0" max="60" step="0.5" value={newTeacher.years_of_experience} onChange={(event) => setNewTeacher((current) => ({ ...current, years_of_experience: event.target.value }))} placeholder="e.g. 5" className={inputClasses} /></FormField>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -461,6 +484,12 @@ export default function Teachers() {
                 <p className="mt-1 text-xs text-slate-500">Complete or correct any available profile information.</p>
               </div>
               <FormField label="Full Name"><input required {...personNameInputProps} value={editTeacher.full_name} onChange={(event) => setEditTeacher((current) => ({ ...current, full_name: event.target.value }))} className={inputClasses} /></FormField>
+              <FormField label="Teacher Category (Role)">
+                <select value={editTeacher.teacher_category} onChange={(event) => setEditTeacher((current) => ({ ...current, teacher_category: event.target.value }))} className={inputClasses}>
+                  <option value="">Select teacher category</option>
+                  {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                </select>
+              </FormField>
               <FormField label="Subject Specialty"><input required list="edit-teacher-specialties" value={editTeacher.specialty} onChange={(event) => setEditTeacher((current) => ({ ...current, specialty: event.target.value }))} className={inputClasses} /><datalist id="edit-teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>
               <FormField label="Years of Experience"><input type="number" inputMode="decimal" min="0" max="60" step="0.5" value={editTeacher.years_of_experience} onChange={(event) => setEditTeacher((current) => ({ ...current, years_of_experience: event.target.value }))} placeholder="e.g. 5" className={inputClasses} /></FormField>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -497,6 +526,7 @@ export default function Teachers() {
             </div>
             <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
               <ProfileRow label="Staff ID" value={selectedTeacher.employee_number} />
+              <ProfileRow label="Teacher Category (Role)" value={selectedTeacher.teacher_category ?? 'Not assigned'} />
               <ProfileRow label="Email" value={selectedTeacher.email ?? 'No email recorded'} />
               <ProfileRow label="Phone" value={selectedTeacher.phone ?? 'No phone recorded'} />
               <ProfileRow label="Experience" value={formatExperience(selectedTeacher.years_of_experience)} />

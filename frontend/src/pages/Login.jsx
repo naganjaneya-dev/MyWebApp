@@ -64,9 +64,11 @@ export default function Login() {
       localStorage.setItem('user_name', formatDisplayName(data.name));
       localStorage.setItem('user_email', data.email || email.trim());
       localStorage.setItem('must_change_password', String(Boolean(data.must_change_password)));
-      const landingPath = canManageAccountPages(data.account_role)
-        ? '/user-accounts'
-        : '/dashboard';
+      const landingPath = authenticatedRole === 'super_admin'
+        ? '/dashboard'
+        : canManageAccountPages(data.account_role)
+          ? '/user-accounts'
+          : '/dashboard';
       localStorage.setItem('post_login_path', landingPath);
       initializeCurrencyPreference();
       navigate(data.must_change_password ? '/change-password' : landingPath);

@@ -860,12 +860,15 @@ def get_personal_dashboard(
             SELECT s.id, s.admission_number, s.status,
                    concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS name,
                    c.name || '-' || sec.name AS grade,
-                   enrollment.academic_year_id, enrollment.section_id
+                   enrollment.academic_year_id, enrollment.academic_year_name,
+                   enrollment.section_id
             FROM student_parents sp
             JOIN students s ON s.school_id = sp.school_id AND s.id = sp.student_id
             LEFT JOIN LATERAL (
-                SELECT se.section_id, se.academic_year_id
+                SELECT se.section_id, se.academic_year_id, ay.name AS academic_year_name
                 FROM student_enrollments se
+                LEFT JOIN academic_years ay
+                  ON ay.school_id = se.school_id AND ay.id = se.academic_year_id
                 WHERE se.school_id = s.school_id AND se.student_id = s.id AND se.status = 'ACTIVE'
                 ORDER BY (se.academic_year_id = :year_id) DESC NULLS LAST,
                          se.enrollment_date DESC, se.created_at DESC
@@ -888,6 +891,23 @@ def get_personal_dashboard(
                 WHERE school_id = :school_id AND student_id = :student_id
                   AND attendance_date >= CURRENT_DATE - INTERVAL '29 days'
             """), {"school_id": school_id, "student_id": child["id"]}).mappings().one())
+            child_year_id = child.get("academic_year_id") or year_id
+            year_attendance = dict(db.execute(text("""
+                SELECT COUNT(*) AS recorded,
+                       COUNT(*) FILTER (WHERE status = 'PRESENT') AS present,
+                       COUNT(*) FILTER (WHERE status = 'LATE') AS late,
+                       COUNT(*) FILTER (WHERE status = 'HALF_DAY') AS half_day,
+                       COUNT(*) FILTER (WHERE status = 'ABSENT') AS absent,
+                       COUNT(*) FILTER (WHERE status = 'EXCUSED') AS excused
+                FROM attendance
+                WHERE school_id = :school_id AND student_id = :student_id
+                  AND academic_year_id = :academic_year_id
+                  AND attendance_date <= CURRENT_DATE
+            """), {
+                "school_id": school_id,
+                "student_id": child["id"],
+                "academic_year_id": child_year_id,
+            }).mappings().one())
             child_fees = db.execute(text("""
                 SELECT COALESCE(SUM(GREATEST(amount_due - amount_paid, 0)) FILTER (
                            WHERE status IN ('PENDING', 'PARTIAL', 'OVERDUE')
@@ -895,7 +915,6 @@ def get_personal_dashboard(
                 FROM student_fees
                 WHERE school_id = :school_id AND student_id = :student_id
             """), {"school_id": school_id, "student_id": child["id"]}).scalar_one()
-            child_year_id = child.get("academic_year_id") or year_id
             child_schedule = []
             if child.get("section_id") and child_year_id:
                 child_schedule = [dict(row) for row in db.execute(text("""
@@ -916,6 +935,13 @@ def get_personal_dashboard(
                     "year_id": child_year_id,
                 }).mappings().all()]
             child["attendance_rate"] = _attendance_rate(attendance_summary)
+            child["attendance_recorded"] = int(year_attendance["recorded"] or 0)
+            child["attendance_academic_year"] = child.get("academic_year_name") or (year["name"] if year else None)
+            child["attendance_present"] = int(year_attendance["present"] or 0)
+            child["attendance_late"] = int(year_attendance["late"] or 0)
+            child["attendance_half_day"] = int(year_attendance["half_day"] or 0)
+            child["attendance_absent"] = int(year_attendance["absent"] or 0)
+            child["attendance_excused"] = int(year_attendance["excused"] or 0)
             child["outstanding_balance"] = float(child_fees or 0)
             child["schedule"] = child_schedule
             children.append(child)

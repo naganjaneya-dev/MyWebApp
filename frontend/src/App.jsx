@@ -4,6 +4,8 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
+const StaffPayrollDetails = lazy(() => import('./pages/StaffPayrollDetails'));
+const SchoolCapacityPlan = lazy(() => import('./pages/SchoolCapacityPlan'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Announcements = lazy(() => import('./pages/Announcements'));
 const Students = lazy(() => import('./pages/Students'));
@@ -31,6 +33,8 @@ export default function App() {
           {/* Protected layout routes */}
           <Route element={<Layout />}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/staff-payroll" element={<StaffPayrollDetails />} />
+            <Route path="/school-capacity" element={<SchoolCapacityPlan />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/students" element={<Students />} />

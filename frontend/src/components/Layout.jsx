@@ -43,7 +43,7 @@ export default function Layout() {
   const roleLabel = isManagement
     ? 'Management'
     : role === 'super_admin'
-    ? 'Super Administrator'
+    ? 'Correspondent'
     : role === 'admin'
     ? 'Administrator'
     : roleName || 'School User';
@@ -132,7 +132,12 @@ export default function Layout() {
   ];
   const studentNavigation = personalNavigation.filter((item) => item.href !== '/leave-requests' && item.href !== '/salary-slip');
   const managementOnlyPaths = ['/staff-accounts', '/user-accounts'];
-  const correspondentNavigation = adminNavigation.filter((item) => item.href === '/user-accounts');
+  const correspondentNavigation = [
+    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'Staff Payroll Details', href: '/staff-payroll', icon: Receipt },
+    { name: 'School Capacity Plan', href: '/school-capacity', icon: BookOpen },
+    { name: 'User Accounts', href: '/user-accounts', icon: Users },
+  ];
   const adminNavigationItems = isManagement
     ? adminNavigation
     : adminNavigation.filter((item) => !managementOnlyPaths.includes(item.href));
@@ -237,7 +242,12 @@ export default function Layout() {
   ];
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
-  const availableSearchTargets = isCorrespondent ? searchTargets.filter((target) => target.href === '/user-accounts') : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
+  const availableSearchTargets = isCorrespondent ? [
+    { name: 'Dashboard', description: 'Open the school overview', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'school', 'overview'] },
+    { name: 'Staff Payroll Details', description: 'Edit staff costs and monthly payroll estimates', href: '/staff-payroll', icon: Receipt, keywords: ['staff', 'payroll', 'salary', 'cost', 'estimate', 'budget'] },
+    { name: 'School Capacity Plan', description: 'Plan classrooms, enrollment, sections, and teaching capacity', href: '/school-capacity', icon: BookOpen, keywords: ['capacity', 'classroom', 'rooms', 'seats', 'sections', 'enrollment', 'teachers', 'school plan'] },
+    ...searchTargets.filter((target) => target.href === '/user-accounts'),
+  ] : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
     { name: 'Students', description: 'View the student directory and add enrollments', href: '/students', icon: Users, keywords: ['student', 'students', 'enrollment', 'grade', 'admission'] },
     { name: 'Teachers', description: 'View the faculty directory and add teachers', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
@@ -341,8 +351,11 @@ export default function Layout() {
   if (localStorage.getItem('must_change_password') === 'true') {
     return <Navigate to="/change-password" replace />;
   }
-  if (isCorrespondent && location.pathname !== '/user-accounts') {
-    return <Navigate to="/user-accounts" replace />;
+  if (isCorrespondent && !['/dashboard', '/staff-payroll', '/school-capacity', '/user-accounts'].includes(location.pathname)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
+    return <Navigate to="/dashboard" replace />;
   }
   if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
@@ -351,7 +364,7 @@ export default function Layout() {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/staff-accounts' && !isManagement) {
-    return <Navigate to={isCorrespondent ? '/user-accounts' : '/dashboard'} replace />;
+    return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/user-accounts' && !canManageAccounts) {
     return <Navigate to="/dashboard" replace />;

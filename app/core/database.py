@@ -73,6 +73,7 @@ def _ensure_initial_password_column():
                     ADD COLUMN IF NOT EXISTS mother_tongue VARCHAR(100),
                     ADD COLUMN IF NOT EXISTS blood_group VARCHAR(10),
                     ADD COLUMN IF NOT EXISTS aadhaar_id VARCHAR(12),
+                    ADD COLUMN IF NOT EXISTS teacher_category VARCHAR(50),
                     ADD COLUMN IF NOT EXISTS years_of_experience NUMERIC(4,1)
             """))
             permission_dependencies_exist = connection.execute(text("""

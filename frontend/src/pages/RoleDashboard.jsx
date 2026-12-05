@@ -14,6 +14,7 @@ import {
   Users,
 } from '../components/Icons';
 import { announcementsForRole } from '../data/announcements';
+import AttendanceRecoveryPlan from '../components/AttendanceRecoveryPlan';
 import { useCurrency } from '../utils/currency';
 import { formatDisplayName } from '../utils/displayName';
 
@@ -185,6 +186,8 @@ export default function RoleDashboard() {
           <div key={index} className="h-40 animate-pulse rounded-3xl border border-slate-200 bg-white" />
         ))}
       </section>
+
+      {role === 'parent' && <AttendanceRecoveryPlan children={children} academicYear={dashboard?.academic_year} />}
 
       {role === 'parent' && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">

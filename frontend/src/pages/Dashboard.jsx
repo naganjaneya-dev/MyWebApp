@@ -19,6 +19,7 @@ import RoleDashboard from './RoleDashboard';
 import BackOfficeDashboard from './BackOfficeDashboard';
 import FrontOfficeDashboard from './FrontOfficeDashboard';
 import PrincipalDashboard from './PrincipalDashboard';
+import CorrespondentDashboard from './CorrespondentDashboard';
 import { formatPrincipalAccountName } from '../utils/displayName';
 import { isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, normalizeRole } from '../utils/roles';
 
@@ -31,6 +32,7 @@ const formatDate = (dateValue) => {
 export default function Dashboard() {
   const role = normalizeRole(localStorage.getItem('role'));
   const location = useLocation();
+  if (role === 'super_admin') return <CorrespondentDashboard />;
   if (isAdministratorRole(role)) {
     const showAnalytics = new URLSearchParams(location.search).get('view') === 'analytics';
     return showAnalytics ? <AdminDashboard /> : <PrincipalDashboard />;
