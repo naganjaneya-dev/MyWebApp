@@ -157,6 +157,10 @@ export default function Marks() {
       name: assignment.subject_name,
       code: assignment.subject_code,
     }])).values()].sort((first, second) => first.name.localeCompare(second.name, undefined, { numeric: true })), [subjectAssignments, selectedSectionId]);
+  const selectedAssignment = subjectAssignments.find((assignment) => (
+    String(assignment.section_id) === selectedSectionId
+    && String(assignment.subject_id) === selectedSubjectId
+  ));
   const examOptions = useMemo(() => papers.filter((paper) => (
     String(paper.section_id) === selectedSectionId && String(paper.subject_id) === selectedSubjectId
   )), [papers, selectedSectionId, selectedSubjectId]);
@@ -366,6 +370,13 @@ export default function Marks() {
               )}
             </div>
           </div>
+
+          {selectedSectionId && selectedSubjectId && (
+            <div className="border-b border-slate-100 px-6 py-3 text-sm text-slate-600">
+              <strong className="text-slate-800">Assigned teacher:</strong>{' '}
+              {selectedAssignment?.teacher_name || selectedPaper?.teacher_name || 'No teacher assigned'}
+            </div>
+          )}
 
           {loading ? <LoadingState text="Loading exam subject details..." /> : selectedPaper ? (
             <>

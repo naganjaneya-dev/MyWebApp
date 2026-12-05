@@ -51,6 +51,7 @@ def _ensure_initial_password_column():
                     ADD COLUMN IF NOT EXISTS state VARCHAR(100),
                     ADD COLUMN IF NOT EXISTS postal_code VARCHAR(20),
                     ADD COLUMN IF NOT EXISTS mother_tongue VARCHAR(100),
+                    ADD COLUMN IF NOT EXISTS medium_of_study VARCHAR(100),
                     ADD COLUMN IF NOT EXISTS blood_group VARCHAR(10),
                     ADD COLUMN IF NOT EXISTS student_identifier VARCHAR(100),
                     ADD COLUMN IF NOT EXISTS pen_id VARCHAR(100),
@@ -96,6 +97,29 @@ def _ensure_initial_password_column():
                         CONSTRAINT front_office_permission_max_two_hours
                             CHECK (expires_at <= granted_at + INTERVAL '2 hours')
                     )
+                """))
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS user_notifications (
+                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                        user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                        notification_type VARCHAR(50) NOT NULL,
+                        source_id UUID NOT NULL,
+                        title VARCHAR(200) NOT NULL,
+                        message TEXT NOT NULL,
+                        href VARCHAR(500) NOT NULL DEFAULT '/',
+                        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        resolved_at TIMESTAMPTZ,
+                        dismissed_at TIMESTAMPTZ,
+                        CONSTRAINT uq_user_notifications_source
+                            UNIQUE (school_id, user_id, notification_type, source_id)
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_user_notifications_recipient
+                    ON user_notifications (user_id, created_at DESC)
                 """))
             attendance_dependencies_exist = connection.execute(text("""
                 SELECT to_regclass('schools') IS NOT NULL

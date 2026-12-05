@@ -218,6 +218,7 @@ def _student_select(where_clause: str) -> str:
             s.state,
             s.postal_code AS pin_code,
             s.mother_tongue,
+            s.medium_of_study,
             s.blood_group,
             s.student_identifier AS student_id,
             s.pen_id,
@@ -307,14 +308,14 @@ def _create_student_record(
                 school_id, admission_number, first_name, middle_name, last_name,
                 admission_date, email, phone, status, user_id, board_of_study, state_board,
                 date_of_birth, gender, religion, caste, sub_caste, address,
-                nationality, country, state, postal_code, mother_tongue, blood_group, student_identifier,
+                nationality, country, state, postal_code, mother_tongue, medium_of_study, blood_group, student_identifier,
                 pen_id, appar_id, student_aadhaar, father_aadhaar, mother_aadhaar, father_contact,
                 mother_contact, previous_school_name, transfer_certificate_received
             ) VALUES (
                 :school_id, :admission_number, :first_name, :middle_name, :last_name,
                 :admission_date, :email, :phone, 'ACTIVE', :user_id, :board_of_study, :state_board,
                 :date_of_birth, :gender, :religion, :caste, :sub_caste, :address,
-                :nationality, :country, :state, :postal_code, :mother_tongue, :blood_group, :student_identifier,
+                :nationality, :country, :state, :postal_code, :mother_tongue, :medium_of_study, :blood_group, :student_identifier,
                 :pen_id, :appar_id, :student_aadhaar, :father_aadhaar, :mother_aadhaar, :father_contact,
                 :mother_contact, :previous_school_name, :transfer_certificate
             )
@@ -342,6 +343,7 @@ def _create_student_record(
             "state": payload.state,
             "postal_code": payload.pin_code,
             "mother_tongue": payload.mother_tongue,
+            "medium_of_study": payload.medium_of_study,
             "blood_group": payload.blood_group,
             "student_identifier": payload.student_id,
             "pen_id": payload.pen_id,
@@ -647,6 +649,7 @@ def update_student(
                 state = :state,
                 postal_code = :postal_code,
                 mother_tongue = :mother_tongue,
+                medium_of_study = :medium_of_study,
                 blood_group = :blood_group,
                 student_identifier = :student_identifier,
                 pen_id = :pen_id,
@@ -682,6 +685,7 @@ def update_student(
             "state": payload.state,
             "postal_code": payload.pin_code,
             "mother_tongue": payload.mother_tongue,
+            "medium_of_study": payload.medium_of_study,
             "blood_group": payload.blood_group,
             "student_identifier": payload.student_id,
             "pen_id": payload.pen_id,

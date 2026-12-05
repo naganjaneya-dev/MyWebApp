@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
@@ -18,7 +19,10 @@ from app.api import reports
 from app.api import leave_requests
 from app.api import permissions
 from app.api import marks
-from app.core.database import SessionLocal
+from app.api import notifications
+from app.core.database import SessionLocal, _ensure_initial_password_column
+
+logger = logging.getLogger(__name__)
 
 
 def _release_due_salary_slips() -> None:
@@ -31,16 +35,33 @@ def _release_due_salary_slips() -> None:
         db.close()
 
 
-async def _salary_slip_release_loop() -> None:
+def _generate_due_marks_notifications() -> None:
+    try:
+        _ensure_initial_password_column()
+        db = SessionLocal()
+        try:
+            notifications.generate_due_marks_notifications(db)
+        finally:
+            db.close()
+    except Exception:
+        logger.exception("Could not generate overdue marks notifications.")
+
+
+def _run_scheduled_maintenance() -> None:
+    _release_due_salary_slips()
+    _generate_due_marks_notifications()
+
+
+async def _scheduled_maintenance_loop() -> None:
     while True:
         await asyncio.sleep(60 * 60)
-        _release_due_salary_slips()
+        _run_scheduled_maintenance()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    _release_due_salary_slips()
-    release_task = asyncio.create_task(_salary_slip_release_loop())
+    _run_scheduled_maintenance()
+    release_task = asyncio.create_task(_scheduled_maintenance_loop())
     try:
         yield
     finally:
@@ -81,6 +102,7 @@ app.include_router(reports.router)
 app.include_router(leave_requests.router)
 app.include_router(permissions.router)
 app.include_router(marks.router)
+app.include_router(notifications.router)
 
 @app.get("/")
 def root():

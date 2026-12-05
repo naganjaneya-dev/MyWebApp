@@ -22,6 +22,7 @@ class StudentCreate(BaseModel):
     parent_email: EmailStr
     board_of_study: str | None = Field(default=None, max_length=100)
     state_board: str | None = Field(default=None, max_length=150)
+    medium_of_study: str | None = Field(default=None, max_length=100)
     date_of_birth: date | None = None
     gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None
     religion: str | None = Field(default=None, max_length=100)
@@ -53,7 +54,7 @@ class StudentCreate(BaseModel):
         return value
 
     @field_validator(
-        "board_of_study", "state_board", "religion", "caste", "sub_caste", "address",
+        "board_of_study", "state_board", "medium_of_study", "religion", "caste", "sub_caste", "address",
         "nationality", "country", "state", "pin_code", "mother_tongue", "blood_group", "student_id",
         "pen_id", "appar_id", "student_aadhaar", "father_aadhaar", "mother_aadhaar", "previous_school_name",
         "father_contact", "mother_contact", mode="before",
@@ -122,6 +123,7 @@ class StudentUpdate(BaseModel):
     parent_phone: str | None = Field(default=None, min_length=5, max_length=30)
     board_of_study: str | None = Field(default=None, max_length=100)
     state_board: str | None = Field(default=None, max_length=150)
+    medium_of_study: str | None = Field(default=None, max_length=100)
     date_of_birth: date | None = None
     gender: Literal["MALE", "FEMALE", "OTHER", "PREFER_NOT_TO_SAY"] | None = None
     religion: str | None = Field(default=None, max_length=100)
@@ -154,7 +156,7 @@ class StudentUpdate(BaseModel):
         return value
 
     @field_validator(
-        "board_of_study", "state_board", "religion", "caste", "sub_caste", "address",
+        "board_of_study", "state_board", "medium_of_study", "religion", "caste", "sub_caste", "address",
         "nationality", "country", "state", "pin_code", "mother_tongue", "blood_group", "student_id",
         "pen_id", "appar_id", "student_aadhaar", "father_aadhaar", "mother_aadhaar", "previous_school_name",
         "father_contact", "mother_contact", mode="before",
@@ -232,6 +234,7 @@ class StudentDirectoryItem(BaseModel):
     state: str | None = None
     pin_code: str | None = None
     mother_tongue: str | None = None
+    medium_of_study: str | None = None
     blood_group: str | None = None
     student_id: str | None = None
     pen_id: str | None = None

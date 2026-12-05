@@ -22,6 +22,19 @@ import { currencyOptions, getCurrencyLabel, setCurrencyCode, useCurrency } from 
 import { formatDisplayName, formatPrincipalAccountName } from '../utils/displayName';
 import { canManageAccountPages, isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, isManagementAccount, normalizeRole } from '../utils/roles';
 import useDirectoryPermissions from '../hooks/useDirectoryPermissions';
+import APIClient from '../api/client';
+
+const formatNotificationTime = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const elapsedMinutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+  if (elapsedMinutes < 1) return 'Just now';
+  if (elapsedMinutes < 60) return `${elapsedMinutes} min ago`;
+  const elapsedHours = Math.floor(elapsedMinutes / 60);
+  if (elapsedHours < 24) return `${elapsedHours} hr ago`;
+  const elapsedDays = Math.floor(elapsedHours / 24);
+  return elapsedDays < 7 ? `${elapsedDays} day${elapsedDays === 1 ? '' : 's'} ago` : date.toLocaleDateString();
+};
 
 export default function Layout() {
   const { currency, isAuto } = useCurrency();
@@ -53,35 +66,7 @@ export default function Layout() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeSearchResult, setActiveSearchResult] = useState(0);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [notifications, setNotifications] = useState(() => isAdmin ? [
-    {
-      id: 1,
-      title: 'New student enrolled',
-      message: 'Ava Thompson has been added to Grade 9-B.',
-      time: '5 min ago',
-      href: '/students',
-      unread: true,
-      color: 'bg-indigo-500',
-    },
-    {
-      id: 3,
-      title: 'Examination schedule published',
-      message: 'The mid-term examination calendar is now available.',
-      time: 'Yesterday',
-      href: '/calendar',
-      unread: true,
-      color: 'bg-violet-500',
-    },
-    {
-      id: 4,
-      title: 'Teacher leave request updated',
-      message: 'Sarah Connor’s leave request has been approved.',
-      time: 'Yesterday',
-      href: '/teachers',
-      unread: false,
-      color: 'bg-emerald-500',
-    },
-  ] : []);
+  const [notifications, setNotifications] = useState([]);
   const searchContainerRef = useRef(null);
   const searchInputRef = useRef(null);
   const notificationContainerRef = useRef(null);
@@ -160,6 +145,7 @@ export default function Layout() {
     setNotifications((currentNotifications) => currentNotifications.map((notification) => (
       notification.id === notificationId ? { ...notification, unread: false } : notification
     )));
+    APIClient.post(`/notifications/${notificationId}/read`).catch(() => {});
   };
 
   const handleNotificationClick = (notification) => {
@@ -173,6 +159,7 @@ export default function Layout() {
     setNotifications((currentNotifications) => currentNotifications.filter(
       (notification) => notification.id !== notificationId,
     ));
+    APIClient.delete(`/notifications/${notificationId}`).catch(() => {});
   };
 
   const markAllNotificationsAsRead = () => {
@@ -180,6 +167,7 @@ export default function Layout() {
       ...notification,
       unread: false,
     })));
+    APIClient.post('/notifications/read-all').catch(() => {});
   };
 
   const searchTargets = [
@@ -344,6 +332,31 @@ export default function Layout() {
     return () => {
       document.removeEventListener('mousedown', closePopoversOnOutsideClick);
       document.removeEventListener('keydown', focusSearchWithShortcut);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!localStorage.getItem('access_token')) return undefined;
+    let active = true;
+    const loadNotifications = async () => {
+      try {
+        const { data } = await APIClient.get('/notifications');
+        if (!active) return;
+        setNotifications((Array.isArray(data) ? data : []).map((notification) => ({
+          ...notification,
+          time: formatNotificationTime(notification.created_at),
+          unread: !notification.is_read,
+          color: notification.notification_type === 'MARKS_ENTRY_OVERDUE' ? 'bg-amber-500' : 'bg-indigo-500',
+        })));
+      } catch {
+        // Keep the current notification list if the network is temporarily unavailable.
+      }
+    };
+    loadNotifications();
+    const refreshInterval = window.setInterval(loadNotifications, 5 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshInterval);
     };
   }, []);
 

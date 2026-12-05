@@ -29,6 +29,7 @@ const blankStudent = {
   parent_email: '',
   board_of_study: '',
   state_board: '',
+  medium_of_study: '',
   date_of_birth: '',
   gender: '',
   religion: '',
@@ -52,6 +53,32 @@ const blankStudent = {
   previous_school_name: '',
   transfer_certificate: null,
 };
+
+const studyLanguages = [
+  'English',
+  'Assamese',
+  'Bengali',
+  'Bodo',
+  'Dogri',
+  'Gujarati',
+  'Hindi',
+  'Kannada',
+  'Kashmiri',
+  'Konkani',
+  'Maithili',
+  'Malayalam',
+  'Manipuri (Meitei)',
+  'Marathi',
+  'Nepali',
+  'Odia',
+  'Punjabi',
+  'Sanskrit',
+  'Santali',
+  'Sindhi',
+  'Tamil',
+  'Telugu',
+  'Urdu',
+];
 
 const inputClasses = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-800 outline-none transition focus:border-indigo-600 focus:bg-white focus:ring-4 focus:ring-indigo-600/10';
 const personNameInputProps = {
@@ -255,6 +282,7 @@ export default function Students() {
       parent_email: student.parent_email ?? '',
       board_of_study: student.board_of_study ?? '',
       state_board: student.state_board ?? '',
+      medium_of_study: student.medium_of_study ?? '',
       date_of_birth: student.date_of_birth ?? '',
       gender: student.gender ?? '',
       religion: student.religion ?? '',
@@ -297,6 +325,7 @@ export default function Students() {
         parent_email: editStudent.parent_email.trim() || null,
         board_of_study: editStudent.board_of_study.trim() || null,
         state_board: editStudent.board_of_study === 'State Board' ? editStudent.state_board.trim() || null : null,
+        medium_of_study: editStudent.medium_of_study || null,
         date_of_birth: editStudent.date_of_birth || null,
         gender: editStudent.gender || null,
         religion: editStudent.religion.trim() || null,
@@ -512,6 +541,7 @@ export default function Students() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Board of Study"><select value={newStudent.board_of_study} onChange={(event) => setNewStudent((current) => ({ ...current, board_of_study: event.target.value, state_board: event.target.value === 'State Board' ? current.state_board : '' }))} className={inputClasses}><option value="">Select board of study</option>{studentLocation.boards.map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>
                 {newStudent.board_of_study === 'State Board' && <FormField label="State Board"><select required value={newStudent.state_board} onChange={(event) => setNewStudent((current) => ({ ...current, state_board: event.target.value }))} className={inputClasses}><option value="">Select state board</option>{studentLocation.stateBoards.map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>}
+                <FormField label="Medium of Study"><select value={newStudent.medium_of_study} onChange={(event) => setNewStudent((current) => ({ ...current, medium_of_study: event.target.value }))} className={inputClasses}><option value="">Select medium of study</option>{studyLanguages.map((language) => <option key={language} value={language}>{language}</option>)}</select></FormField>
                 <FormField label="Date of Birth"><input type="date" max={new Date().toISOString().slice(0, 10)} value={newStudent.date_of_birth} onChange={(event) => setNewStudent((current) => ({ ...current, date_of_birth: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Gender"><select value={newStudent.gender} onChange={(event) => setNewStudent((current) => ({ ...current, gender: event.target.value }))} className={inputClasses}><option value="">Select gender</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option><option value="PREFER_NOT_TO_SAY">Prefer not to say</option></select></FormField>
                 <FormField label="Mother Tongue"><input value={newStudent.mother_tongue} onChange={(event) => setNewStudent((current) => ({ ...current, mother_tongue: event.target.value }))} placeholder="e.g. Tamil" className={inputClasses} /></FormField>
@@ -595,6 +625,7 @@ export default function Students() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Board of Study"><select value={editStudent.board_of_study} onChange={(event) => setEditStudent((current) => ({ ...current, board_of_study: event.target.value, state_board: event.target.value === 'State Board' ? current.state_board : '' }))} className={inputClasses}><option value="">Select board of study</option>{includeCurrentOption(studentLocation.boards, editStudent.board_of_study).map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>
                 {editStudent.board_of_study === 'State Board' && <FormField label="State Board"><select required value={editStudent.state_board} onChange={(event) => setEditStudent((current) => ({ ...current, state_board: event.target.value }))} className={inputClasses}><option value="">Select state board</option>{includeCurrentOption(studentLocation.stateBoards, editStudent.state_board).map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>}
+                <FormField label="Medium of Study"><select value={editStudent.medium_of_study} onChange={(event) => setEditStudent((current) => ({ ...current, medium_of_study: event.target.value }))} className={inputClasses}><option value="">Select medium of study</option>{includeCurrentOption(studyLanguages, editStudent.medium_of_study).map((language) => <option key={language} value={language}>{language}</option>)}</select></FormField>
                 <FormField label="Date of Birth"><input type="date" max={new Date().toISOString().slice(0, 10)} value={editStudent.date_of_birth} onChange={(event) => setEditStudent((current) => ({ ...current, date_of_birth: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Gender"><select value={editStudent.gender} onChange={(event) => setEditStudent((current) => ({ ...current, gender: event.target.value }))} className={inputClasses}><option value="">Select gender</option><option value="MALE">Male</option><option value="FEMALE">Female</option><option value="OTHER">Other</option><option value="PREFER_NOT_TO_SAY">Prefer not to say</option></select></FormField>
                 <FormField label="Mother Tongue"><input value={editStudent.mother_tongue} onChange={(event) => setEditStudent((current) => ({ ...current, mother_tongue: event.target.value }))} placeholder="e.g. Tamil" className={inputClasses} /></FormField>
@@ -657,6 +688,7 @@ export default function Students() {
               <ProfileRow label="Admission No." value={selectedStudent.admission_number} />
               <ProfileRow label="Email" value={selectedStudent.email ?? 'No email recorded'} />
               <ProfileRow label="Phone" value={selectedStudent.phone ?? 'No phone recorded'} />
+              <ProfileRow label="Medium of Study" value={selectedStudent.medium_of_study ?? 'Not specified'} />
               <ProfileRow label="Parent" value={selectedStudent.parent_name} />
               <ProfileRow label="Status" value={toTitleCase(selectedStudent.status)} accent />
             </div>

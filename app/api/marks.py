@@ -104,11 +104,14 @@ def _configured_mark_options(db: Session, school_id, role: str, teacher_id: UUID
     assignments = [dict(row) for row in db.execute(text(f"""
         SELECT cs.section_id, cs.subject_id, c.id AS class_id,
                c.name AS class_name, sec.name AS section_name,
-               sub.name AS subject_name, sub.code AS subject_code
+               sub.name AS subject_name, sub.code AS subject_code,
+               concat_ws(' ', teacher.first_name, teacher.last_name) AS teacher_name
         FROM class_subjects cs
         JOIN sections sec ON sec.school_id = cs.school_id AND sec.id = cs.section_id
         JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
         JOIN subjects sub ON sub.school_id = cs.school_id AND sub.id = cs.subject_id
+        LEFT JOIN teachers teacher
+          ON teacher.school_id = cs.school_id AND teacher.id = cs.teacher_id
         WHERE cs.school_id = :school_id
           AND cs.academic_year_id = :academic_year_id
           {teacher_filter}
