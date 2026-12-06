@@ -1,8 +1,1 @@
-INFO:     127.0.0.1:49682 - "GET /openapi.json HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49696 - "GET /marks/entry HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49697 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49698 - "GET /marks/entry HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49699 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49703 - "GET /marks/entry?exam_subject_id=a933a755-0f52-4b65-9c15-cae7328250ed HTTP/1.1" 200 OK
-INFO:     127.0.0.1:49707 - "GET /openapi.json HTTP/1.1" 200 OK
-INFO:     127.0.0.1:60210 - "GET /notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:61487 - "GET /openapi.json HTTP/1.1" 200 OK

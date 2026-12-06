@@ -103,6 +103,25 @@ const initials = (name) => name
 
 const aadhaarDigits = (value) => value.replace(/\D/g, '').slice(0, 12);
 const isLkgGrade = (grade) => /^LKG(?:\s*[-–]\s*|$)/i.test(String(grade ?? '').trim());
+const isUkgGrade = (grade) => /^UKG(?:\s*[-–]\s*|$)/i.test(String(grade ?? '').trim());
+const generateStudentIdentifier = (grade, board, students, boards) => {
+  const normalizedGrade = String(grade ?? '').trim();
+  const gradeNumber = normalizedGrade.match(/^Grade\s+(\d+)/i)?.[1];
+  const gradeCode = isLkgGrade(normalizedGrade)
+    ? '00'
+    : isUkgGrade(normalizedGrade) ? '13'
+      : gradeNumber ? gradeNumber.padStart(2, '0') : '';
+  const boardIndex = boards.indexOf(board);
+  if (!gradeCode || !board || boardIndex < 0) return '';
+
+  const prefix = `${gradeCode}${String(boardIndex + 1).padStart(2, '0')}`;
+  const identifierPattern = new RegExp(`^${prefix}(\\d+)$`);
+  const largestSequence = students.reduce((largest, student) => {
+    const match = String(student.student_id ?? '').match(identifierPattern);
+    return match ? Math.max(largest, Number(match[1])) : largest;
+  }, 0);
+  return `${prefix}${String(largestSequence + 1).padStart(4, '0')}`;
+};
 const includeCurrentOption = (options, currentValue) => (
   currentValue && !options.includes(currentValue) ? [currentValue, ...options] : options
 );
@@ -522,11 +541,15 @@ export default function Students() {
               </div>
               <FormField label="Grade & Section"><select required value={newStudent.grade} onChange={(event) => {
                 const grade = event.target.value;
-                setNewStudent((current) => ({
-                  ...current,
-                  grade,
-                  ...(isLkgGrade(grade) ? { previous_school_name: '', transfer_certificate: null } : {}),
-                }));
+                setNewStudent((current) => {
+                  const updatedStudent = {
+                    ...current,
+                    grade,
+                    student_id: generateStudentIdentifier(grade, current.board_of_study, students, studentLocation.boards),
+                    ...(isLkgGrade(grade) ? { previous_school_name: '', transfer_certificate: null } : {}),
+                  };
+                  return updatedStudent;
+                });
               }} className={inputClasses} disabled={!configuredGrades.length}><option value="" disabled>{configuredGrades.length ? 'Select a configured class and section' : 'No class sections are configured'}</option>{configuredGrades.map((grade) => <option key={grade} value={grade}>{grade}</option>)}</select></FormField>
               {classSectionsError ? <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{classSectionsError}</span><button type="button" onClick={loadStudents} className="shrink-0 font-semibold underline underline-offset-2">Retry</button></div> : !configuredGrades.length && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Ask an administrator to configure class sections before enrolling students.</p>}
               {newStudent.grade && !isLkgGrade(newStudent.grade) && (
@@ -539,7 +562,15 @@ export default function Students() {
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Board of Study"><select value={newStudent.board_of_study} onChange={(event) => setNewStudent((current) => ({ ...current, board_of_study: event.target.value, state_board: event.target.value === 'State Board' ? current.state_board : '' }))} className={inputClasses}><option value="">Select board of study</option>{studentLocation.boards.map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>
+                <FormField label="Board of Study"><select required value={newStudent.board_of_study} onChange={(event) => setNewStudent((current) => {
+                  const board_of_study = event.target.value;
+                  return {
+                    ...current,
+                    board_of_study,
+                    student_id: generateStudentIdentifier(current.grade, board_of_study, students, studentLocation.boards),
+                    state_board: board_of_study === 'State Board' ? current.state_board : '',
+                  };
+                })} className={inputClasses}><option value="">Select board of study</option>{studentLocation.boards.map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>
                 {newStudent.board_of_study === 'State Board' && <FormField label="State Board"><select required value={newStudent.state_board} onChange={(event) => setNewStudent((current) => ({ ...current, state_board: event.target.value }))} className={inputClasses}><option value="">Select state board</option>{studentLocation.stateBoards.map((board) => <option key={board} value={board}>{board}</option>)}</select></FormField>}
                 <FormField label="Medium of Study"><select value={newStudent.medium_of_study} onChange={(event) => setNewStudent((current) => ({ ...current, medium_of_study: event.target.value }))} className={inputClasses}><option value="">Select medium of study</option>{studyLanguages.map((language) => <option key={language} value={language}>{language}</option>)}</select></FormField>
                 <FormField label="Date of Birth"><input type="date" max={new Date().toISOString().slice(0, 10)} value={newStudent.date_of_birth} onChange={(event) => setNewStudent((current) => ({ ...current, date_of_birth: event.target.value }))} className={inputClasses} /></FormField>
@@ -558,7 +589,7 @@ export default function Students() {
                 <FormField label="Pin Code"><input value={newStudent.pin_code} onChange={(event) => setNewStudent((current) => ({ ...current, pin_code: event.target.value }))} placeholder="e.g. 600001" maxLength="20" className={inputClasses} /></FormField>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Student ID"><input value={newStudent.student_id} onChange={(event) => setNewStudent((current) => ({ ...current, student_id: event.target.value }))} className={inputClasses} /></FormField>
+                <FormField label="Student ID"><input inputMode="numeric" pattern="[0-9]*" readOnly required value={newStudent.student_id} placeholder="Select grade and board" aria-describedby="student-id-help" className={`${inputClasses} read-only:bg-slate-100 read-only:text-slate-600`} /><span id="student-id-help" className="mt-1 block text-[8px] text-red-600"><strong>Note:</strong> Generated from the selected grade and board using digits only.</span></FormField>
                 <FormField label="PEN ID"><input value={newStudent.pen_id} onChange={(event) => setNewStudent((current) => ({ ...current, pen_id: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Student APPAR ID"><input value={newStudent.appar_id} onChange={(event) => setNewStudent((current) => ({ ...current, appar_id: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Student Aadhaar ID"><input inputMode="numeric" maxLength="12" value={newStudent.student_aadhaar} onChange={(event) => setNewStudent((current) => ({ ...current, student_aadhaar: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>

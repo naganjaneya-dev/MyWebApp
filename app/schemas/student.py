@@ -49,8 +49,8 @@ class StudentCreate(BaseModel):
     @field_validator("grade")
     @classmethod
     def validate_grade(cls, value: str) -> str:
-        if not re.fullmatch(r"(?:LKG|Grade (?:[1-9]|1[0-2]))-[A-Za-z0-9]{1,10}", value):
-            raise ValueError("Grade must use the format 'LKG-A' or 'Grade 10-A'.")
+        if not re.fullmatch(r"(?:LKG|UKG|Grade (?:[1-9]|1[0-2]))-[A-Za-z0-9]{1,10}", value):
+            raise ValueError("Grade must use the format 'LKG-A', 'UKG-A', or 'Grade 10-A'.")
         return value
 
     @field_validator(
@@ -151,8 +151,8 @@ class StudentUpdate(BaseModel):
     @field_validator("grade")
     @classmethod
     def validate_grade(cls, value: str) -> str:
-        if not re.fullmatch(r"(?:LKG|Grade (?:[1-9]|1[0-2]))-[A-Za-z0-9]{1,10}", value):
-            raise ValueError("Grade must use the format 'LKG-A' or 'Grade 10-A'.")
+        if not re.fullmatch(r"(?:LKG|UKG|Grade (?:[1-9]|1[0-2]))-[A-Za-z0-9]{1,10}", value):
+            raise ValueError("Grade must use the format 'LKG-A', 'UKG-A', or 'Grade 10-A'.")
         return value
 
     @field_validator(
