@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import APIClient from '../api/client';
 import { formatDisplayName } from '../utils/displayName';
@@ -6,11 +6,23 @@ import { normalizeRole } from '../utils/roles';
 
 export default function ChangePassword() {
   const navigate = useNavigate();
+  const role = normalizeRole(localStorage.getItem('role'));
+  const roleName = localStorage.getItem('account_role')?.trim().toLowerCase() === 'management'
+    ? 'Management'
+    : role === 'admin'
+      ? 'Principal'
+      : role === 'super_admin'
+        ? 'Correspondent'
+        : role.split('_').filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') || 'School User';
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    document.title = `Change Password | ${roleName} | Education Academy`;
+  }, [roleName]);
 
   if (!localStorage.getItem('access_token')) return <Navigate to="/login" replace />;
   if (localStorage.getItem('must_change_password') !== 'true') return <Navigate to="/dashboard" replace />;

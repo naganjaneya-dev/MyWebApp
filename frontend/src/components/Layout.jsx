@@ -127,6 +127,39 @@ export default function Layout() {
     ? adminNavigation
     : adminNavigation.filter((item) => !managementOnlyPaths.includes(item.href));
   const navigation = isCorrespondent ? correspondentNavigation : isAdmin ? adminNavigationItems : isFrontOffice ? frontOfficeNavigation : canManageFees ? backOfficeNavigation : role === 'parent' ? parentNavigation : role === 'student' ? studentNavigation : personalNavigation;
+  const titleRoleName = isManagement
+    ? 'Management'
+    : role === 'super_admin'
+      ? 'Correspondent'
+      : role === 'admin'
+        ? 'Principal'
+        : roleName || 'School User';
+  const pageNameByPath = {
+    '/dashboard': 'Dashboard',
+    '/staff-payroll': 'Staff Payroll Details',
+    '/school-capacity': 'School Capacity Plan',
+    '/calendar': 'Schedule',
+    '/announcements': 'Announcements',
+    '/students': 'Students',
+    '/teachers': 'Teachers',
+    '/staff-accounts': 'Staff Accounts',
+    '/user-accounts': 'User Accounts',
+    '/permissions': 'Permissions',
+    '/fees': 'Fee Payment',
+    '/salaries': 'Employee Salaries',
+    '/salary-slip': 'Salary Slip',
+    '/academics': 'Academics',
+    '/attendance': 'Attendance',
+    '/leave-requests': 'Leave Requests',
+    '/marks': 'Marks',
+  };
+  const currentPageName = navigation.find((item) => item.href === location.pathname)?.name
+    ?? pageNameByPath[location.pathname]
+    ?? 'School Portal';
+
+  useEffect(() => {
+    document.title = `${currentPageName} | ${titleRoleName} | Education Academy`;
+  }, [currentPageName, titleRoleName]);
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');

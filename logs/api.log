@@ -1,1 +1,16 @@
-INFO:     127.0.0.1:61487 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63704 - "GET /openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57420 - "POST /auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58177 - "GET /notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58180 - "GET /notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58178 - "GET /dashboard/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58181 - "GET /dashboard/summary HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50284 - "GET /academics/class-sections HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50283 - "GET /students HTTP/1.1" 200 OK
+INFO:     127.0.0.1:57994 - "GET /teachers HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52032 - "GET /attendance/sections HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49971 - "GET /attendance/sections HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58404 - "GET /attendance/sections/9f79fd82-71c3-40ad-9ca6-c80e1ea26b71?attendance_date=2026-12-06 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54458 - "GET /leave-requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:54281 - "GET /leave-requests HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63559 - "GET /academics HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52513 - "GET /academics HTTP/1.1" 200 OK

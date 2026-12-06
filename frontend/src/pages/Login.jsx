@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, ShieldCheck, UserCheck, GraduationCap, Users, CreditCard, Lock, Mail, ArrowRight, CheckCircle2 } from '../components/Icons';
 import APIClient from '../api/client';
@@ -88,6 +88,11 @@ export default function Login() {
     { id: 'back_office', label: 'Back Office', icon: CreditCard, color: 'bg-cyan-700 text-white' },
     { id: 'front_office', label: 'Front Office', icon: Users, color: 'bg-teal-700 text-white' },
   ];
+
+  useEffect(() => {
+    const selectedRoleName = roles.find((item) => item.id === role)?.label || 'School User';
+    document.title = `${selectedRoleName} Login | Education Academy`;
+  }, [role]);
 
   return (
     <div className="login-surface min-h-screen flex flex-col lg:flex-row">
