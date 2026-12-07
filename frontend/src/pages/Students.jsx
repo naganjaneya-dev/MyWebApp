@@ -103,18 +103,16 @@ const initials = (name) => name
 
 const aadhaarDigits = (value) => value.replace(/\D/g, '').slice(0, 12);
 const isLkgGrade = (grade) => /^LKG(?:\s*[-–]\s*|$)/i.test(String(grade ?? '').trim());
-const isUkgGrade = (grade) => /^UKG(?:\s*[-–]\s*|$)/i.test(String(grade ?? '').trim());
 const generateStudentIdentifier = (grade, board, students, boards) => {
   const normalizedGrade = String(grade ?? '').trim();
-  const gradeNumber = normalizedGrade.match(/^Grade\s+(\d+)/i)?.[1];
-  const gradeCode = isLkgGrade(normalizedGrade)
-    ? '00'
-    : isUkgGrade(normalizedGrade) ? '13'
-      : gradeNumber ? gradeNumber.padStart(2, '0') : '';
-  const boardIndex = boards.indexOf(board);
-  if (!gradeCode || !board || boardIndex < 0) return '';
+  const gradeCode = normalizedGrade
+    .replace(/^Grade\s+/i, 'G')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const boardCode = String(board ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!gradeCode || !boardCode || !boards.includes(board)) return '';
 
-  const prefix = `${gradeCode}${String(boardIndex + 1).padStart(2, '0')}`;
+  const prefix = `${gradeCode}${boardCode}`;
   const identifierPattern = new RegExp(`^${prefix}(\\d+)$`);
   const largestSequence = students.reduce((largest, student) => {
     const match = String(student.student_id ?? '').match(identifierPattern);
@@ -386,6 +384,7 @@ export default function Students() {
       student.parent_name,
       student.status,
       student.admission_number,
+      student.student_id ?? '',
     ].some((value) => value.toLowerCase().includes(normalizedSearchTerm));
     const matchesGrade = requiresGradeSelection
       ? student.grade === gradeFilter
@@ -435,7 +434,7 @@ export default function Students() {
           <Search className="absolute left-4 top-3.5 h-5 w-5 text-slate-400" />
           <input
             type="search"
-            placeholder="Search by student name or email..."
+            placeholder="Search by name, Student ID, or email..."
             value={searchTerm}
             onChange={(event) => updateSearchTerm(event.target.value)}
             className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-12 pr-4 text-sm font-medium text-slate-800 shadow-xs transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-600/10"
@@ -493,6 +492,7 @@ export default function Students() {
                   </div>
 
                   <div className="my-4 space-y-2.5 text-xs text-slate-600">
+                    <div className="flex items-center space-x-2"><FileText className="h-4 w-4 text-slate-400" /><span>Student ID: <strong className="text-slate-800">{student.student_id || 'Not assigned'}</strong></span></div>
                     <div className="flex items-center space-x-2"><Mail className="h-4 w-4 text-slate-400" /><span>{student.email ?? 'No email recorded'}</span></div>
                     <div className="flex items-center space-x-2"><Phone className="h-4 w-4 text-slate-400" /><span>{student.phone ?? 'No phone recorded'}</span></div>
                     <div className="flex items-center space-x-2"><Users className="h-4 w-4 text-slate-400" /><span>Parent: <strong className="text-slate-800">{student.parent_name}</strong></span></div>
@@ -589,7 +589,7 @@ export default function Students() {
                 <FormField label="Pin Code"><input value={newStudent.pin_code} onChange={(event) => setNewStudent((current) => ({ ...current, pin_code: event.target.value }))} placeholder="e.g. 600001" maxLength="20" className={inputClasses} /></FormField>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Student ID"><input inputMode="numeric" pattern="[0-9]*" readOnly required value={newStudent.student_id} placeholder="Select grade and board" aria-describedby="student-id-help" className={`${inputClasses} read-only:bg-slate-100 read-only:text-slate-600`} /><span id="student-id-help" className="mt-1 block text-[8px] text-red-600"><strong>Note:</strong> Generated from the selected grade and board using digits only.</span></FormField>
+                <FormField label="Student ID"><input inputMode="text" pattern="[A-Za-z0-9]*" readOnly required value={newStudent.student_id} placeholder="Select grade and board" aria-describedby="student-id-help" className={`${inputClasses} read-only:bg-slate-100 read-only:text-slate-600`} /><span id="student-id-help" className="mt-1 block text-[8px] text-red-600"><strong>Note:</strong> Generated from the selected grade and board using letters and numbers only.</span></FormField>
                 <FormField label="PEN ID"><input value={newStudent.pen_id} onChange={(event) => setNewStudent((current) => ({ ...current, pen_id: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Student APPAR ID"><input value={newStudent.appar_id} onChange={(event) => setNewStudent((current) => ({ ...current, appar_id: event.target.value }))} className={inputClasses} /></FormField>
                 <FormField label="Student Aadhaar ID"><input inputMode="numeric" maxLength="12" value={newStudent.student_aadhaar} onChange={(event) => setNewStudent((current) => ({ ...current, student_aadhaar: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>
@@ -716,6 +716,7 @@ export default function Students() {
               <button type="button" onClick={() => setSelectedStudent(null)} aria-label="Close student profile" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
+              <ProfileRow label="Student ID" value={selectedStudent.student_id || 'Not assigned'} />
               <ProfileRow label="Admission No." value={selectedStudent.admission_number} />
               <ProfileRow label="Email" value={selectedStudent.email ?? 'No email recorded'} />
               <ProfileRow label="Phone" value={selectedStudent.phone ?? 'No phone recorded'} />

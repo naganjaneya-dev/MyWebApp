@@ -17,6 +17,8 @@ from app.api import academics
 from app.api import attendance
 from app.api import reports
 from app.api import leave_requests
+from app.api import non_teaching_staff
+from app.api import parent_concerns
 from app.api import permissions
 from app.api import marks
 from app.api import notifications
@@ -100,6 +102,8 @@ app.include_router(academics.router)
 app.include_router(attendance.router)
 app.include_router(reports.router)
 app.include_router(leave_requests.router)
+app.include_router(non_teaching_staff.router)
+app.include_router(parent_concerns.router)
 app.include_router(permissions.router)
 app.include_router(marks.router)
 app.include_router(notifications.router)

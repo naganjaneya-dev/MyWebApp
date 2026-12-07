@@ -121,6 +121,133 @@ def _ensure_initial_password_column():
                     CREATE INDEX IF NOT EXISTS idx_user_notifications_recipient
                     ON user_notifications (user_id, created_at DESC)
                 """))
+                concern_dependencies_exist = connection.execute(text("""
+                    SELECT to_regclass('parents') IS NOT NULL
+                       AND to_regclass('students') IS NOT NULL
+                       AND to_regclass('teachers') IS NOT NULL
+                """)).scalar_one()
+                if concern_dependencies_exist:
+                    connection.execute(text("""
+                        CREATE TABLE IF NOT EXISTS parent_concerns (
+                            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                            school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                            parent_id UUID REFERENCES parents (id) ON DELETE SET NULL,
+                            submitted_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            intake_source VARCHAR(30) NOT NULL
+                                CHECK (intake_source IN ('PARENT_PORTAL', 'FRONT_OFFICE')),
+                            reporter_name VARCHAR(200) NOT NULL,
+                            reporter_contact VARCHAR(100),
+                            target_type VARCHAR(30) NOT NULL
+                                CHECK (target_type IN ('STUDENT', 'TEACHER', 'NON_TEACHING_STAFF')),
+                            student_id UUID REFERENCES students (id) ON DELETE SET NULL,
+                            teacher_id UUID REFERENCES teachers (id) ON DELETE SET NULL,
+                            non_teaching_staff_id UUID REFERENCES teachers (id) ON DELETE SET NULL,
+                            staff_user_id UUID REFERENCES users (id) ON DELETE SET NULL,
+                            title VARCHAR(200) NOT NULL,
+                            description TEXT NOT NULL,
+                            status VARCHAR(40) NOT NULL DEFAULT 'PENDING_FRONT_OFFICE'
+                                CHECK (status IN ('PENDING_FRONT_OFFICE', 'REFERRED_TO_PRINCIPAL', 'RESOLVED')),
+                            front_office_note TEXT,
+                            resolution_note TEXT,
+                            referred_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            referred_at TIMESTAMPTZ,
+                            resolved_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            resolved_at TIMESTAMPTZ,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            CONSTRAINT parent_concern_target_valid CHECK (
+                                (target_type = 'STUDENT' AND student_id IS NOT NULL
+                                    AND teacher_id IS NULL AND non_teaching_staff_id IS NULL
+                                    AND staff_user_id IS NULL)
+                                OR
+                                (target_type = 'TEACHER' AND teacher_id IS NOT NULL
+                                    AND non_teaching_staff_id IS NULL AND staff_user_id IS NULL)
+                                OR
+                                (target_type = 'NON_TEACHING_STAFF' AND student_id IS NULL
+                                    AND teacher_id IS NULL AND (
+                                        (non_teaching_staff_id IS NOT NULL AND staff_user_id IS NULL)
+                                        OR (non_teaching_staff_id IS NULL AND staff_user_id IS NOT NULL)
+                                    ))
+                            )
+                        )
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE parent_concerns
+                            ADD COLUMN IF NOT EXISTS non_teaching_staff_id UUID
+                                REFERENCES teachers (id) ON DELETE SET NULL
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE parent_concerns
+                            DROP CONSTRAINT IF EXISTS parent_concern_target_valid
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE parent_concerns
+                            ADD CONSTRAINT parent_concern_target_valid CHECK (
+                                (target_type = 'STUDENT' AND student_id IS NOT NULL
+                                    AND teacher_id IS NULL AND non_teaching_staff_id IS NULL
+                                    AND staff_user_id IS NULL)
+                                OR
+                                (target_type = 'TEACHER' AND teacher_id IS NOT NULL
+                                    AND non_teaching_staff_id IS NULL AND staff_user_id IS NULL)
+                                OR
+                                (target_type = 'NON_TEACHING_STAFF' AND student_id IS NULL
+                                    AND teacher_id IS NULL AND (
+                                        (non_teaching_staff_id IS NOT NULL AND staff_user_id IS NULL)
+                                        OR (non_teaching_staff_id IS NULL AND staff_user_id IS NOT NULL)
+                                    ))
+                            )
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_parent_concerns_school_status
+                        ON parent_concerns (school_id, status, created_at DESC)
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_parent_concerns_parent
+                        ON parent_concerns (school_id, parent_id, created_at DESC)
+                    """))
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS non_teaching_staff_requests (
+                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                        staff_user_id UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                        submitted_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        request_type VARCHAR(20) NOT NULL
+                            CHECK (request_type IN ('LEAVE', 'PERMISSION')),
+                        from_date DATE NOT NULL,
+                        to_date DATE NOT NULL,
+                        from_time TIME,
+                        to_time TIME,
+                        reason TEXT NOT NULL,
+                        status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+                            CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+                        review_note TEXT,
+                        reviewed_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        reviewed_at TIMESTAMPTZ,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        CONSTRAINT non_teaching_request_dates_valid
+                            CHECK (to_date >= from_date),
+                        CONSTRAINT non_teaching_request_details_valid CHECK (
+                            (request_type = 'LEAVE' AND from_time IS NULL AND to_time IS NULL)
+                            OR
+                            (request_type = 'PERMISSION' AND from_date = to_date
+                                AND from_time IS NOT NULL AND to_time IS NOT NULL
+                                AND to_time > from_time)
+                        )
+                    )
+                """))
+                connection.execute(text("""
+                    ALTER TABLE non_teaching_staff_requests
+                    ADD COLUMN IF NOT EXISTS submitted_by UUID REFERENCES users (id) ON DELETE SET NULL
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_non_teaching_requests_school_status
+                    ON non_teaching_staff_requests (school_id, status, created_at DESC)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_non_teaching_requests_staff
+                    ON non_teaching_staff_requests (school_id, staff_user_id, created_at DESC)
+                """))
             attendance_dependencies_exist = connection.execute(text("""
                 SELECT to_regclass('schools') IS NOT NULL
                    AND to_regclass('teachers') IS NOT NULL

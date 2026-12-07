@@ -13,6 +13,22 @@ const APIClient = axios.create({
   },
 });
 
+let refreshPromise = null;
+
+const clearAuthentication = () => {
+  [
+    'access_token',
+    'refresh_token',
+    'role',
+    'account_role',
+    'user_name',
+    'user_email',
+    'post_login_path',
+    'must_change_password',
+  ].forEach((key) => localStorage.removeItem(key));
+  window.location.href = '/login';
+};
+
 // Request interceptor to attach JWT token
 APIClient.interceptors.request.use(
   (config) => {
@@ -32,27 +48,37 @@ APIClient.interceptors.response.use(
     const originalRequest = error.config;
     const isAuthenticationRequest = originalRequest?.url?.startsWith('/auth/');
 
-    if (error.response?.status === 401 && !isAuthenticationRequest && !originalRequest._retry) {
+    if (error.response?.status === 401 && !isAuthenticationRequest && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
       const refreshToken = localStorage.getItem('refresh_token');
-      if (refreshToken) {
-        try {
-          const res = await axios.post(`${APIClient.defaults.baseURL}/auth/refresh`, {}, {
-            headers: { 'Refresh-Token': refreshToken }
-          });
-          const newAccessToken = res.data.access_token;
-          localStorage.setItem('access_token', newAccessToken);
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-          return APIClient(originalRequest);
-        } catch (refreshError) {
-          localStorage.clear();
-          window.location.href = '/login';
-          return Promise.reject(refreshError);
-        }
-      } else {
-        localStorage.clear();
-        window.location.href = '/login';
+      if (!refreshToken) {
+        clearAuthentication();
         return Promise.reject(error);
+      }
+
+      if (!refreshPromise) {
+        refreshPromise = axios.post(`${APIClient.defaults.baseURL}/auth/refresh`, {}, {
+          headers: { 'Refresh-Token': refreshToken }
+        }).then(({ data }) => {
+          localStorage.setItem('access_token', data.access_token);
+          return data.access_token;
+        }).catch((refreshError) => {
+          // Keep the session intact during network or server errors. Only an
+          // explicitly rejected refresh token means the user must sign in again.
+          if ([401, 403].includes(refreshError.response?.status)) clearAuthentication();
+          throw refreshError;
+        }).finally(() => {
+          refreshPromise = null;
+        });
+      }
+
+      try {
+        const newAccessToken = await refreshPromise;
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return APIClient(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
       }
     }
     return Promise.reject(error);

@@ -1,12 +1,7 @@
-[2m10:52:50 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
 
-  [32m[1mVITE[22m v8.3.5[39m  [2mready in [0m[1m575[22m[2m[0m ms[22m
+  VITE v8.3.5  ready in 723 ms
 
-  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
-  [32m➜[39m  [1mNetwork[22m: [36mhttp://192.168.29.107:[1m5173[22m/[39m  [2mWi-Fi[22m
-  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.21.192.1:[1m5173[22m/[39m    [2mvEthernet (WSL (Hyp…[22m
-[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
-[2m10:54:11 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2mindex.html[22m
-[2m10:54:12 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/index.css[22m
-[2m10:54:12 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/pages/Login.jsx, /src/index.css[22m
-[2m10:54:13 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: http://192.168.29.107:5173/  Wi-Fi
+  ➜  Network: http://172.21.192.1:5173/    vEthernet (WSL (Hyp…
+11:35:41 pm [vite] (client) hmr update /src/pages/Login.jsx, /src/index.css

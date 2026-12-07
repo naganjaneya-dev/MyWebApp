@@ -79,13 +79,15 @@ def _create_teacher_record(
     employee_number = f"TCH-{today:%Y}-{uuid4().hex[:8].upper()}"
 
     try:
-        user_id = get_or_create_profile_user(
-            db,
-            name=teacher_name,
-            email=str(payload.email),
-            phone=payload.phone,
-            role="Teacher",
-        )
+        user_id = None
+        if payload.email:
+            user_id = get_or_create_profile_user(
+                db,
+                name=teacher_name,
+                email=str(payload.email),
+                phone=payload.phone,
+                role="Teacher",
+            )
         teacher_id = db.execute(text("""
             INSERT INTO teachers (
                 school_id, employee_number, first_name, last_name,
@@ -104,7 +106,7 @@ def _create_teacher_record(
             "employee_number": employee_number,
             "first_name": first_name,
             "last_name": last_name,
-            "email": str(payload.email).lower(),
+            "email": str(payload.email).lower() if payload.email else None,
             "phone": payload.phone,
             "joining_date": today,
             "designation": payload.specialty,
@@ -225,11 +227,12 @@ async def import_teachers(
                 row_errors.append({"row": row_index, "errors": errors})
                 continue
 
-            normalized_email = str(teacher.email).lower()
-            if normalized_email in seen_emails:
-                row_errors.append({"row": row_index, "errors": ["Teacher email is repeated in this file."]})
-                continue
-            seen_emails.add(normalized_email)
+            if teacher.email:
+                normalized_email = str(teacher.email).lower()
+                if normalized_email in seen_emails:
+                    row_errors.append({"row": row_index, "errors": ["Teacher email is repeated in this file."]})
+                    continue
+                seen_emails.add(normalized_email)
             valid_rows.append((row_index, teacher))
     except csv.Error as error:
         raise HTTPException(status_code=422, detail=f"Could not parse the CSV file: {error}") from error
@@ -244,7 +247,7 @@ async def import_teachers(
         """), {"school_id": school_id}).scalars().all()
     }
     for row_index, teacher in valid_rows:
-        if str(teacher.email).lower() in existing_emails:
+        if teacher.email and str(teacher.email).lower() in existing_emails:
             row_errors.append({"row": row_index, "errors": ["A teacher with this email already exists in this school."]})
 
     if row_errors:

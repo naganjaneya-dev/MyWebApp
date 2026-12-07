@@ -76,12 +76,13 @@ export default function Layout() {
   const adminNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/students', icon: Users },
-    { name: 'Teachers', href: '/teachers', icon: UserCheck },
+    { name: 'Staff', href: '/teachers', icon: UserCheck },
     { name: 'Staff Accounts', href: '/staff-accounts', icon: UserCheck },
     { name: 'User Accounts', href: '/user-accounts', icon: Users },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
     { name: 'Attendance', href: '/attendance', icon: CheckCircle2 },
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
+    { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
     { name: 'Marks', href: '/marks', icon: BookOpen },
     { name: 'Academics', href: '/academics', icon: BookOpen },
     { name: 'Schedule', href: '/calendar', icon: Calendar },
@@ -94,8 +95,10 @@ export default function Layout() {
   const frontOfficeNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/students', icon: Users },
-    { name: 'Teachers', href: '/teachers', icon: UserCheck },
+    { name: 'Staff', href: '/teachers', icon: UserCheck },
     { name: 'Teacher Attendance', href: '/attendance', icon: CheckCircle2 },
+    { name: 'Non Teaching Staff', href: '/non-teaching-staff', icon: FileText },
+    { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
   ];
   const parentNavigation = [
@@ -104,6 +107,7 @@ export default function Layout() {
     { name: 'Schedule', href: '/calendar', icon: Calendar },
     { name: 'Announcements', href: '/announcements', icon: Bell },
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
+    { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
     { name: 'Marks', href: '/marks', icon: BookOpen },
   ];
   const personalNavigation = [
@@ -141,7 +145,7 @@ export default function Layout() {
     '/calendar': 'Schedule',
     '/announcements': 'Announcements',
     '/students': 'Students',
-    '/teachers': 'Teachers',
+    '/teachers': 'Staff',
     '/staff-accounts': 'Staff Accounts',
     '/user-accounts': 'User Accounts',
     '/permissions': 'Permissions',
@@ -151,6 +155,8 @@ export default function Layout() {
     '/academics': 'Academics',
     '/attendance': 'Attendance',
     '/leave-requests': 'Leave Requests',
+    '/non-teaching-staff': isFrontOffice ? 'Non Teaching Staff' : 'Request History',
+    '/parent-concerns': 'Parent Concerns',
     '/marks': 'Marks',
   };
   const currentPageName = navigation.find((item) => item.href === location.pathname)?.name
@@ -212,8 +218,8 @@ export default function Layout() {
       keywords: ['student', 'students', 'parent', 'enrollment', 'grade'],
     },
     {
-      name: 'Teachers',
-      description: 'Search faculty and specialties',
+      name: 'Staff',
+      description: 'Search staff and specialties',
       href: '/teachers',
       icon: UserCheck,
       keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'],
@@ -270,7 +276,7 @@ export default function Layout() {
     ...searchTargets.filter((target) => target.href === '/user-accounts'),
   ] : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
     { name: 'Students', description: 'View the student directory and add enrollments', href: '/students', icon: Users, keywords: ['student', 'students', 'enrollment', 'grade', 'admission'] },
-    { name: 'Teachers', description: 'View the faculty directory and add teachers', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
+    { name: 'Staff', description: 'View the staff directory and add staff', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
   ] : canManageFees ? [
     { name: 'Dashboard', description: 'Open the finance workspace', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'finance'] },
@@ -403,7 +409,13 @@ export default function Layout() {
   if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions'].includes(location.pathname)) {
+  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns'].includes(location.pathname)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/non-teaching-staff' && !isFrontOffice && !canManageFees) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/parent-concerns' && !isFrontOffice && !isAdmin && role !== 'parent') {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/permissions' && !isFrontOffice && !isAdmin) {
@@ -542,7 +554,7 @@ export default function Layout() {
                   }}
                   onFocus={() => searchTerm.trim() && setIsSearchOpen(true)}
                   onKeyDown={handleSearchKeyDown}
-                  placeholder={isCorrespondent ? 'Search role accounts...' : canManageFees ? 'Search fee invoices and payments...' : isAdmin || isFrontOffice ? 'Search students, teachers...' : 'Search school records...'}
+                  placeholder={isCorrespondent ? 'Search role accounts...' : canManageFees ? 'Search fee invoices and payments...' : isAdmin || isFrontOffice ? 'Search students, staff...' : 'Search school records...'}
                   aria-label="Global search"
                   aria-controls="global-search-results"
                   aria-expanded={isSearchOpen && Boolean(normalizedSearchTerm)}

@@ -43,8 +43,11 @@ const teacherCategories = [
   'TGT Teacher',
   'PRT Teacher',
   'Office and Admin',
-  'Support Staff',
+  'Non Teaching Staff',
 ];
+
+const isNonTeachingStaff = (category) => ['Non Teaching Staff', 'Support Staff'].includes(category);
+const displayStaffCategory = (category) => category === 'Support Staff' ? 'Non Teaching Staff' : category;
 
 const suggestedSpecialties = [
   'Biology', 'Chemistry', 'Computer Science', 'English', 'History', 'Literature',
@@ -123,7 +126,7 @@ export default function Teachers() {
       setTeachers(data);
       setLoadError('');
     } catch (error) {
-      setLoadError(getApiError(error, 'Teacher records could not be loaded. Check that the API is running and try again.'));
+      setLoadError(getApiError(error, 'Staff records could not be loaded. Check that the API is running and try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -174,6 +177,8 @@ export default function Teachers() {
       const { data } = await APIClient.post('/teachers', {
         ...newTeacher,
         teacher_category: newTeacher.teacher_category || null,
+        specialty: isNonTeachingStaff(newTeacher.teacher_category) ? null : newTeacher.specialty,
+        email: isNonTeachingStaff(newTeacher.teacher_category) ? null : newTeacher.email,
         years_of_experience: newTeacher.years_of_experience === '' ? null : Number(newTeacher.years_of_experience),
         date_of_birth: newTeacher.date_of_birth || null,
         gender: newTeacher.gender || null,
@@ -182,7 +187,7 @@ export default function Teachers() {
       setNewTeacher(blankTeacher);
       setIsAddModalOpen(false);
     } catch (error) {
-      setFormError(getApiError(error, 'The teacher could not be saved. Please try again.'));
+      setFormError(getApiError(error, 'The staff member could not be saved. Please try again.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -202,7 +207,7 @@ export default function Teachers() {
       const { data } = await APIClient.post('/teachers/import', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      setImportSuccess(`${data.imported} teacher${data.imported === 1 ? '' : 's'} imported successfully.`);
+      setImportSuccess(`${data.imported} staff member${data.imported === 1 ? '' : 's'} imported successfully.`);
       await loadTeachers();
     } catch (error) {
       const detail = error.response?.data?.detail;
@@ -224,7 +229,7 @@ export default function Teachers() {
     setEditingTeacher(teacher);
     setEditTeacher({
       full_name: teacher.name,
-      teacher_category: teacher.teacher_category ?? '',
+      teacher_category: displayStaffCategory(teacher.teacher_category ?? ''),
       specialty: teacher.specialty === 'Not assigned' ? '' : teacher.specialty,
       years_of_experience: teacher.years_of_experience ?? '',
       email: teacher.email ?? '',
@@ -252,6 +257,7 @@ export default function Teachers() {
       const { data } = await APIClient.put(`/teachers/${editingTeacher.id}`, {
         ...editTeacher,
         teacher_category: editTeacher.teacher_category || null,
+        specialty: editTeacher.specialty.trim() || null,
         years_of_experience: editTeacher.years_of_experience === '' ? null : Number(editTeacher.years_of_experience),
         email: editTeacher.email.trim() || null,
         phone: editTeacher.phone.trim() || null,
@@ -269,7 +275,7 @@ export default function Teachers() {
       setEditingTeacher(null);
       setEditTeacher(null);
     } catch (error) {
-      setEditError(getApiError(error, 'The teacher could not be updated. Please try again.'));
+      setEditError(getApiError(error, 'The staff member could not be updated. Please try again.'));
     } finally {
       setIsUpdating(false);
     }
@@ -300,16 +306,18 @@ export default function Teachers() {
     return matchesSearch && matchesSpecialty;
   }), [isFrontOfficeDirectory, searchTerm, specialtyFilter, teachers]);
   const shouldShowTeacherRecords = !isFrontOfficeDirectory || Boolean(specialtyFilter);
+  const isNewNonTeachingStaff = isNonTeachingStaff(newTeacher.teacher_category);
+  const isEditingNonTeachingStaff = isNonTeachingStaff(editTeacher?.teacher_category);
 
   return (
     <div className="space-y-8">
       <div className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Teacher Directory</h1>
-          <p className="text-sm text-slate-500">{canAddTeachers ? 'Review faculty records and add new teachers.' : 'Manage staff profiles, school roles, and contact details.'}</p>
+          <h1 className="text-2xl font-bold text-slate-900">Staff Directory</h1>
+          <p className="text-sm text-slate-500">{canAddTeachers ? 'Review staff records and add new staff.' : 'Manage staff profiles, school roles, and contact details.'}</p>
         </div>
         {canAddTeachers && <div className="flex flex-wrap items-center gap-2">
-          <input ref={importFileRef} type="file" accept=".csv,text/csv" onChange={handleImportTeachers} className="hidden" aria-label="Choose teacher CSV file" />
+          <input ref={importFileRef} type="file" accept=".csv,text/csv" onChange={handleImportTeachers} className="hidden" aria-label="Choose staff CSV file" />
           <button type="button" onClick={() => importFileRef.current?.click()} disabled={isImporting} className="flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 disabled:cursor-wait disabled:opacity-60">
             <FileText className="h-4 w-4" />{isImporting ? 'Importing...' : 'Import CSV'}
           </button>
@@ -322,7 +330,7 @@ export default function Teachers() {
             className="flex items-center space-x-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-700"
           >
             <Plus className="h-5 w-5" />
-            <span>Add New Teacher</span>
+            <span>Add New Staff</span>
           </button>
         </div>}
       </div>
@@ -336,7 +344,7 @@ export default function Teachers() {
           <Search className="absolute left-4 top-3.5 h-5 w-5 text-slate-400" />
           <input
             type="search"
-            placeholder="Search by teacher name..."
+            placeholder="Search by staff name..."
             value={searchTerm}
             onChange={(event) => updateSearchTerm(event.target.value)}
             className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-12 pr-4 text-sm font-medium text-slate-800 shadow-xs transition-all placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-4 focus:ring-indigo-600/10"
@@ -361,7 +369,7 @@ export default function Teachers() {
       )}
 
       {shouldShowTeacherRecords && isLoading ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-label="Loading teacher records">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3" aria-label="Loading staff records">
           {[1, 2, 3].map((card) => <div key={card} className="h-72 animate-pulse rounded-3xl border border-slate-200 bg-white" />)}
         </div>
       ) : shouldShowTeacherRecords ? (
@@ -377,7 +385,7 @@ export default function Teachers() {
                       <div className="min-w-0">
                         <h2 className="truncate text-base font-bold text-slate-900">{teacher.name}</h2>
                         <div className="mt-1 flex flex-wrap gap-1.5">
-                          <span className="inline-block max-w-full truncate rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{teacher.teacher_category || 'Category not assigned'}</span>
+                          <span className="inline-block max-w-full truncate rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">{displayStaffCategory(teacher.teacher_category) || 'Category not assigned'}</span>
                           <span className="inline-block max-w-full truncate rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-600">{teacher.specialty}</span>
                         </div>
                       </div>
@@ -409,9 +417,9 @@ export default function Teachers() {
       {shouldShowTeacherRecords && !isLoading && filteredTeachers.length === 0 && !loadError && (
         <div className="rounded-3xl border border-slate-200 bg-white py-16 text-center">
           <Users className="mx-auto mb-3 h-12 w-12 text-slate-300" />
-          <h2 className="text-lg font-bold text-slate-800">No teachers found</h2>
-          <p className="text-sm text-slate-500">{teachers.length ? 'Try adjusting your search query or specialty filter.' : canAddTeachers ? 'Add the first teacher to begin building the faculty directory.' : 'No teacher records are available for this school yet.'}</p>
-          {!teachers.length && canAddTeachers && <button type="button" onClick={openAddTeacherModal} className="mt-5 text-sm font-semibold text-indigo-600 hover:text-indigo-700">Add New Teacher</button>}
+          <h2 className="text-lg font-bold text-slate-800">No staff found</h2>
+          <p className="text-sm text-slate-500">{teachers.length ? 'Try adjusting your search query or specialty filter.' : canAddTeachers ? 'Add the first staff member to begin building the staff directory.' : 'No staff records are available for this school yet.'}</p>
+          {!teachers.length && canAddTeachers && <button type="button" onClick={openAddTeacherModal} className="mt-5 text-sm font-semibold text-indigo-600 hover:text-indigo-700">Add New Staff</button>}
         </div>
       )}
 
@@ -420,8 +428,8 @@ export default function Teachers() {
           <div role="dialog" aria-modal="true" aria-labelledby="add-teacher-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white p-8 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <div>
-                <h2 id="add-teacher-title" className="text-xl font-bold text-slate-900">Add New Teacher</h2>
-                <p className="mt-1 text-xs text-slate-500">A staff ID and joining date are generated automatically. Teacher Email ID and Contact Number are saved with the teacher login. The registered mobile number is the temporary password.</p>
+                <h2 id="add-teacher-title" className="text-xl font-bold text-slate-900">Add New Staff</h2>
+        <p className="mt-1 text-xs text-slate-500">A staff ID and joining date are generated automatically. For teaching roles, Staff Email ID and Contact Number are saved with the staff login. The registered mobile number is the temporary password.</p>
               </div>
               <button type="button" onClick={() => setIsAddModalOpen(false)} aria-label="Close add teacher form" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
@@ -429,20 +437,24 @@ export default function Teachers() {
             <form onSubmit={handleAddTeacher} className="space-y-4">
               {formError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{formError}</div>}
               <div className="border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-bold text-slate-900">Teacher details</h3>
-                <p className="mt-1 text-xs text-slate-500">Name, surname, teacher category, subject specialty, Teacher Email ID, and Teacher Contact Number are required.</p>
+                <h3 className="text-sm font-bold text-slate-900">Staff details</h3>
+                <p className="mt-1 text-xs text-slate-500">Name, surname, staff category, and Staff Contact Number are required. Subject Specialty and Staff Email ID are required for teaching roles.</p>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Surname"><input required {...personNameInputProps} value={newTeacher.surname} onChange={(event) => setNewTeacher((current) => ({ ...current, surname: event.target.value }))} placeholder="e.g. O'Connor" className={inputClasses} /></FormField>
                 <FormField label="Name"><input required {...personNameInputProps} value={newTeacher.name} onChange={(event) => setNewTeacher((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Anne-Marie" className={inputClasses} /></FormField>
               </div>
-              <FormField label="Teacher Category (Role)">
-                <select required value={newTeacher.teacher_category} onChange={(event) => setNewTeacher((current) => ({ ...current, teacher_category: event.target.value }))} className={inputClasses}>
-                  <option value="">Select teacher category</option>
+              <FormField label="Staff Category (Role)">
+                <select required value={newTeacher.teacher_category} onChange={(event) => setNewTeacher((current) => ({
+                  ...current,
+                  teacher_category: event.target.value,
+                  ...(isNonTeachingStaff(event.target.value) ? { specialty: '', email: '' } : {}),
+                }))} className={inputClasses}>
+                  <option value="">Select staff category</option>
                   {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
                 </select>
               </FormField>
-              <FormField label="Subject Specialty"><input required list="teacher-specialties" value={newTeacher.specialty} onChange={(event) => setNewTeacher((current) => ({ ...current, specialty: event.target.value }))} placeholder="e.g. Mathematics" className={inputClasses} /><datalist id="teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>
+              {!isNewNonTeachingStaff && <FormField label="Subject Specialty"><input required list="teacher-specialties" value={newTeacher.specialty} onChange={(event) => setNewTeacher((current) => ({ ...current, specialty: event.target.value }))} placeholder="e.g. Mathematics" className={inputClasses} /><datalist id="teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>}
               <FormField label="Years of Experience"><input type="number" inputMode="decimal" min="0" max="60" step="0.5" value={newTeacher.years_of_experience} onChange={(event) => setNewTeacher((current) => ({ ...current, years_of_experience: event.target.value }))} placeholder="e.g. 5" className={inputClasses} /></FormField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Date of Birth"><input type="date" max={new Date().toISOString().slice(0, 10)} value={newTeacher.date_of_birth} onChange={(event) => setNewTeacher((current) => ({ ...current, date_of_birth: event.target.value }))} className={inputClasses} /></FormField>
@@ -454,12 +466,12 @@ export default function Teachers() {
               </div>
               <FormField label="Address"><textarea rows="3" value={newTeacher.address} onChange={(event) => setNewTeacher((current) => ({ ...current, address: event.target.value }))} placeholder="Residential address" className={inputClasses} /></FormField>
               <FormField label="Aadhaar ID"><input inputMode="numeric" maxLength="12" value={newTeacher.aadhaar_id} onChange={(event) => setNewTeacher((current) => ({ ...current, aadhaar_id: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>
-              <FormField label="Teacher Email ID"><input required type="email" value={newTeacher.email} onChange={(event) => setNewTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="teacher@school.edu" className={inputClasses} /></FormField>
-              <FormField label="Teacher Contact Number"><PhoneNumberInput required value={newTeacher.phone} onChange={(phone) => setNewTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Teacher contact number" /></FormField>
+              {!isNewNonTeachingStaff && <FormField label="Staff Email ID"><input required type="email" value={newTeacher.email} onChange={(event) => setNewTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
+              <FormField label="Staff Contact Number"><PhoneNumberInput required value={newTeacher.phone} onChange={(phone) => setNewTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Staff contact number" /></FormField>
               <datalist id="teacher-states"><option value="Andhra Pradesh" /><option value="Karnataka" /><option value="Kerala" /><option value="Tamil Nadu" /><option value="Telangana" /></datalist>
               <div className="flex space-x-3 pt-4">
                 <button type="button" disabled={isSubmitting} onClick={() => setIsAddModalOpen(false)} className="w-1/2 rounded-xl bg-slate-100 py-3 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-60">Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="w-1/2 rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? 'Saving...' : 'Save Teacher'}</button>
+                <button type="submit" disabled={isSubmitting} className="w-1/2 rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/30 transition-all hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70">{isSubmitting ? 'Saving...' : 'Save Staff'}</button>
               </div>
             </form>
           </div>
@@ -471,7 +483,7 @@ export default function Teachers() {
           <div role="dialog" aria-modal="true" aria-labelledby="edit-teacher-title" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white p-8 shadow-2xl">
             <div className="mb-6 flex items-center justify-between">
               <div>
-                <h2 id="edit-teacher-title" className="text-xl font-bold text-slate-900">Edit Teacher</h2>
+                <h2 id="edit-teacher-title" className="text-xl font-bold text-slate-900">Edit Staff</h2>
                 <p className="mt-1 text-xs text-slate-500">Staff ID {editingTeacher?.employee_number} and joining date stay unchanged.</p>
               </div>
               <button type="button" onClick={() => setIsEditModalOpen(false)} aria-label="Close edit teacher form" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
@@ -480,17 +492,17 @@ export default function Teachers() {
             <form onSubmit={handleUpdateTeacher} className="space-y-4">
               {editError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{editError}</div>}
               <div className="border-b border-slate-100 pb-2">
-                <h3 className="text-sm font-bold text-slate-900">Teacher details</h3>
+                <h3 className="text-sm font-bold text-slate-900">Staff details</h3>
                 <p className="mt-1 text-xs text-slate-500">Complete or correct any available profile information.</p>
               </div>
               <FormField label="Full Name"><input required {...personNameInputProps} value={editTeacher.full_name} onChange={(event) => setEditTeacher((current) => ({ ...current, full_name: event.target.value }))} className={inputClasses} /></FormField>
-              <FormField label="Teacher Category (Role)">
+              <FormField label="Staff Category (Role)">
                 <select value={editTeacher.teacher_category} onChange={(event) => setEditTeacher((current) => ({ ...current, teacher_category: event.target.value }))} className={inputClasses}>
-                  <option value="">Select teacher category</option>
+                  <option value="">Select staff category</option>
                   {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
                 </select>
               </FormField>
-              <FormField label="Subject Specialty"><input required list="edit-teacher-specialties" value={editTeacher.specialty} onChange={(event) => setEditTeacher((current) => ({ ...current, specialty: event.target.value }))} className={inputClasses} /><datalist id="edit-teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>
+              {!isEditingNonTeachingStaff && <FormField label="Subject Specialty"><input required list="edit-teacher-specialties" value={editTeacher.specialty} onChange={(event) => setEditTeacher((current) => ({ ...current, specialty: event.target.value }))} className={inputClasses} /><datalist id="edit-teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>}
               <FormField label="Years of Experience"><input type="number" inputMode="decimal" min="0" max="60" step="0.5" value={editTeacher.years_of_experience} onChange={(event) => setEditTeacher((current) => ({ ...current, years_of_experience: event.target.value }))} placeholder="e.g. 5" className={inputClasses} /></FormField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Date of Birth"><input type="date" max={new Date().toISOString().slice(0, 10)} value={editTeacher.date_of_birth} onChange={(event) => setEditTeacher((current) => ({ ...current, date_of_birth: event.target.value }))} className={inputClasses} /></FormField>
@@ -502,8 +514,8 @@ export default function Teachers() {
               </div>
               <FormField label="Address"><textarea rows="3" value={editTeacher.address} onChange={(event) => setEditTeacher((current) => ({ ...current, address: event.target.value }))} placeholder="Residential address" className={inputClasses} /></FormField>
               <FormField label="Aadhaar ID"><input inputMode="numeric" maxLength="12" value={editTeacher.aadhaar_id} onChange={(event) => setEditTeacher((current) => ({ ...current, aadhaar_id: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>
-              <FormField label="Teacher Email ID"><input type="email" value={editTeacher.email} onChange={(event) => setEditTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="teacher@school.edu" className={inputClasses} /></FormField>
-              <FormField label="Teacher Contact Number"><PhoneNumberInput value={editTeacher.phone} onChange={(phone) => setEditTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Teacher contact number" /></FormField>
+              {!isEditingNonTeachingStaff && <FormField label="Staff Email ID"><input type="email" value={editTeacher.email} onChange={(event) => setEditTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
+              <FormField label="Staff Contact Number"><PhoneNumberInput value={editTeacher.phone} onChange={(phone) => setEditTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Staff contact number" /></FormField>
               <datalist id="edit-teacher-states"><option value="Andhra Pradesh" /><option value="Karnataka" /><option value="Kerala" /><option value="Tamil Nadu" /><option value="Telangana" /></datalist>
               <FormField label="Staff Status"><select value={editTeacher.status} onChange={(event) => setEditTeacher((current) => ({ ...current, status: event.target.value }))} className={inputClasses}>
                 {['ACTIVE', 'INACTIVE', 'ON_LEAVE', 'LEFT'].map((value) => <option key={value} value={value}>{formatStatus(value)}</option>)}
@@ -526,7 +538,7 @@ export default function Teachers() {
             </div>
             <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
               <ProfileRow label="Staff ID" value={selectedTeacher.employee_number} />
-              <ProfileRow label="Teacher Category (Role)" value={selectedTeacher.teacher_category ?? 'Not assigned'} />
+              <ProfileRow label="Staff Category (Role)" value={displayStaffCategory(selectedTeacher.teacher_category) || 'Not assigned'} />
               <ProfileRow label="Email" value={selectedTeacher.email ?? 'No email recorded'} />
               <ProfileRow label="Phone" value={selectedTeacher.phone ?? 'No phone recorded'} />
               <ProfileRow label="Experience" value={formatExperience(selectedTeacher.years_of_experience)} />

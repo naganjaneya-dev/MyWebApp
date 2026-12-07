@@ -16,6 +16,8 @@ const TeacherSalarySlip = lazy(() => import('./pages/TeacherSalarySlip'));
 const Academics = lazy(() => import('./pages/Academics'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const LeaveRequests = lazy(() => import('./pages/LeaveRequests'));
+const NonTeachingStaff = lazy(() => import('./pages/NonTeachingStaff'));
+const ParentConcerns = lazy(() => import('./pages/ParentConcerns'));
 const ChangePassword = lazy(() => import('./pages/ChangePassword'));
 const Permissions = lazy(() => import('./pages/Permissions'));
 const StaffAccounts = lazy(() => import('./pages/StaffAccounts'));
@@ -48,6 +50,8 @@ export default function App() {
             <Route path="/academics" element={<Academics />} />
             <Route path="/attendance" element={<Attendance />} />
             <Route path="/leave-requests" element={<LeaveRequests />} />
+            <Route path="/non-teaching-staff" element={<NonTeachingStaff />} />
+            <Route path="/parent-concerns" element={<ParentConcerns />} />
             <Route path="/marks" element={<Marks />} />
           </Route>
 
