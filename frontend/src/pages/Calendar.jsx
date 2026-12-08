@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import APIClient from '../api/client';
-import { Calendar as CalendarIcon, Clock, Users, BookOpen, CreditCard } from '../components/Icons';
+import { Calendar as CalendarIcon, Clock, Users, BookOpen, CreditCard, FileText, MapPin } from '../components/Icons';
+import CircularsMonthCalendar from '../components/CircularsMonthCalendar';
+import { normalizeRole } from '../utils/roles';
 
 const monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -44,6 +46,18 @@ const eventStyles = {
     badge: 'bg-amber-50 text-amber-700',
     icon: CreditCard,
   },
+  circular: {
+    label: 'Circular',
+    dot: 'bg-indigo-500',
+    badge: 'bg-indigo-50 text-indigo-700',
+    icon: FileText,
+  },
+  schedule: {
+    label: 'Schedule',
+    dot: 'bg-violet-500',
+    badge: 'bg-violet-50 text-violet-700',
+    icon: CalendarIcon,
+  },
 };
 
 function getDateKey(date) {
@@ -72,8 +86,8 @@ const formatTime = (value) => String(value ?? '').slice(0, 5) || 'Time not set';
 const currentWeekdayValue = () => String(((new Date().getDay() + 6) % 7) + 1);
 
 export default function Calendar() {
-  const role = (localStorage.getItem('role') ?? '').trim().toLowerCase();
-  return role === 'parent' ? <ParentSchedule /> : <AcademicCalendar />;
+  const role = normalizeRole(localStorage.getItem('role'));
+  return role === 'parent' ? <ParentSchedule /> : <AcademicCalendar showCirculars={role === 'teacher'} />;
 }
 
 function ParentSchedule() {
@@ -113,7 +127,7 @@ function ParentSchedule() {
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><CalendarIcon className="h-6 w-6" /></div>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Student Schedules</h1>
-            <p className="mt-1 text-sm text-slate-500">Weekly class timetables for students linked to your parent account.</p>
+            <p className="mt-1 text-sm text-slate-500">Circulars and schedules by date, plus weekly class timetables for linked students.</p>
           </div>
           </div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
@@ -127,6 +141,10 @@ function ParentSchedule() {
       </section>
 
       {error && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">{error}</div>}
+      <CircularsMonthCalendar
+        title="Circulars & Schedules"
+        description="Select a day to view circulars and schedules published for parents."
+      />
       {!error && dashboard && !dashboard.profile_linked && (
         <div role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
           {dashboard.message} Schedules are shown only for linked students.
@@ -180,20 +198,56 @@ function ParentSchedule() {
   );
 }
 
-function AcademicCalendar() {
+function AcademicCalendar({ showCirculars = false }) {
   const today = new Date();
   const todayKey = getDateKey(today);
+  const [circularItems, setCircularItems] = useState([]);
+  const [circularError, setCircularError] = useState('');
+
+  useEffect(() => {
+    if (!showCirculars) return undefined;
+    let active = true;
+    APIClient.get('/circulars-schedules')
+      .then(({ data }) => {
+        if (active) setCircularItems((data.items ?? []).filter((item) => item.status === 'PUBLISHED'));
+      })
+      .catch((requestError) => {
+        if (!active) return;
+        const detail = requestError.response?.data?.detail;
+        setCircularError(typeof detail === 'string' ? detail : 'Published circulars and schedules could not be loaded.');
+      });
+    return () => { active = false; };
+  }, [showCirculars]);
+
+  const displayedEvents = useMemo(() => [
+    ...calendarEvents,
+    ...circularItems.map((item) => {
+      const fallbackDate = item.published_at || item.created_at || '';
+      const eventDate = item.event_date || fallbackDate.slice(0, 10);
+      const time = item.event_time ? formatTime(item.event_time) : 'All day';
+      return {
+        id: `circular-${item.id}`,
+        date: eventDate,
+        title: item.title,
+        time,
+        type: item.entry_type === 'SCHEDULE' ? 'schedule' : 'circular',
+        content: item.content,
+        location: item.location,
+        audience: item.audience,
+      };
+    }).filter((event) => event.date),
+  ], [circularItems]);
   const [visibleMonth, setVisibleMonth] = useState(
     () => new Date(today.getFullYear(), today.getMonth(), 1),
   );
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
 
   const eventsByDate = useMemo(
-    () => calendarEvents.reduce((events, event) => {
+    () => displayedEvents.reduce((events, event) => {
       events[event.date] = [...(events[event.date] ?? []), event];
       return events;
     }, {}),
-    [],
+    [displayedEvents],
   );
 
   const calendarDays = useMemo(() => {
@@ -214,7 +268,7 @@ function AcademicCalendar() {
   }, [visibleMonth]);
 
   const selectedEvents = eventsByDate[selectedDateKey] ?? [];
-  const upcomingEvents = calendarEvents
+  const upcomingEvents = displayedEvents
     .filter((event) => event.date >= todayKey)
     .slice(0, 4);
 
@@ -243,7 +297,7 @@ function AcademicCalendar() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Academic Calendar</h1>
-            <p className="text-sm text-slate-500">Keep track of school events, meetings, deadlines, and examinations.</p>
+            <p className="text-sm text-slate-500">Keep track of school events, circulars, schedules, meetings, and examinations.</p>
           </div>
         </div>
         <button
@@ -346,6 +400,9 @@ function AcademicCalendar() {
                       </span>
                     </div>
                     <p className="text-sm font-semibold text-slate-800">{event.title}</p>
+                    {event.audience && <p className="mt-1 text-[11px] font-medium text-indigo-600">{{ ALL: 'All', PARENTS: 'Parents', TEACHERS: 'Teachers', BOTH: 'Parents & teachers', PRINCIPAL: 'Principal', BACK_OFFICE: 'Back Office', CORRESPONDENT: 'Correspondent' }[event.audience] ?? event.audience}</p>}
+                    {event.content && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-600">{event.content}</p>}
+                    {event.location && <p className="mt-2 flex items-center gap-1 text-xs text-slate-500"><MapPin className="h-3 w-3" />{event.location}</p>}
                   </div>
                 );
               }) : (
@@ -387,6 +444,7 @@ function AcademicCalendar() {
           </section>
         </aside>
       </div>
+      {circularError && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">{circularError}</div>}
     </div>
   );
 }

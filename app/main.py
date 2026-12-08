@@ -22,6 +22,8 @@ from app.api import parent_concerns
 from app.api import permissions
 from app.api import marks
 from app.api import notifications
+from app.api import circulars_schedules
+from app.api import announcements
 from app.core.database import SessionLocal, _ensure_initial_password_column
 
 logger = logging.getLogger(__name__)
@@ -107,6 +109,8 @@ app.include_router(parent_concerns.router)
 app.include_router(permissions.router)
 app.include_router(marks.router)
 app.include_router(notifications.router)
+app.include_router(circulars_schedules.router)
+app.include_router(announcements.router)
 
 @app.get("/")
 def root():

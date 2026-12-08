@@ -205,6 +205,69 @@ def _ensure_initial_password_column():
                         CREATE INDEX IF NOT EXISTS idx_parent_concerns_parent
                         ON parent_concerns (school_id, parent_id, created_at DESC)
                     """))
+                circular_schedule_dependencies_exist = connection.execute(text("""
+                    SELECT to_regclass('schools') IS NOT NULL
+                       AND to_regclass('users') IS NOT NULL
+                """)).scalar_one()
+                if circular_schedule_dependencies_exist:
+                    connection.execute(text("""
+                        CREATE TABLE IF NOT EXISTS circular_schedule_items (
+                            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                            school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                            entry_type VARCHAR(20) NOT NULL
+                                CHECK (entry_type IN ('CIRCULAR', 'SCHEDULE')),
+                            title VARCHAR(200) NOT NULL,
+                            content TEXT NOT NULL,
+                            audience VARCHAR(20) NOT NULL
+                                CONSTRAINT circular_schedule_audience_valid
+                                CHECK (audience IN ('ALL', 'PARENTS', 'TEACHERS', 'BOTH', 'PRINCIPAL', 'BACK_OFFICE', 'CORRESPONDENT')),
+                            category VARCHAR(30) NOT NULL DEFAULT 'Events'
+                                CHECK (category IN ('Academics', 'Events', 'Meeting', 'Fees')),
+                            event_date DATE,
+                            event_time TIME,
+                            end_time TIME,
+                            location VARCHAR(200),
+                            status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+                                CHECK (status IN ('PENDING', 'PUBLISHED', 'REJECTED')),
+                            review_note TEXT,
+                            created_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            published_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            reviewed_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            published_at TIMESTAMPTZ,
+                            reviewed_at TIMESTAMPTZ,
+                            CONSTRAINT circular_schedule_event_date_required
+                                CHECK (entry_type <> 'SCHEDULE' OR event_date IS NOT NULL),
+                            CONSTRAINT circular_schedule_times_valid
+                                CHECK (end_time IS NULL OR event_time IS NULL OR end_time > event_time)
+                        )
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        ADD COLUMN IF NOT EXISTS category VARCHAR(30) NOT NULL DEFAULT 'Events'
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        DROP CONSTRAINT IF EXISTS circular_schedule_items_audience_check
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        DROP CONSTRAINT IF EXISTS circular_schedule_audience_valid
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        ADD CONSTRAINT circular_schedule_audience_valid
+                        CHECK (audience IN ('ALL', 'PARENTS', 'TEACHERS', 'BOTH', 'PRINCIPAL', 'BACK_OFFICE', 'CORRESPONDENT'))
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_circular_schedule_school_status
+                        ON circular_schedule_items (school_id, status, event_date, created_at DESC)
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_circular_schedule_created_by
+                        ON circular_schedule_items (school_id, created_by, created_at DESC)
+                    """))
                 connection.execute(text("""
                     CREATE TABLE IF NOT EXISTS non_teaching_staff_requests (
                         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

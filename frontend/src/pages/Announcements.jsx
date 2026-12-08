@@ -1,14 +1,65 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCircle, Clock, Filter, Search, X } from '../components/Icons';
-import { announcementsForRole } from '../data/announcements';
+import { ANNOUNCEMENT_CATEGORIES } from '../data/announcements';
 import APIClient from '../api/client';
+import { normalizeRole } from '../utils/roles';
 
-const formatDate = (date) => new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-}).format(new Date(`${date}T00:00:00`));
+const formatDate = (date) => {
+  if (!date) return '';
+  const parsed = new Date(`${String(date).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? String(date) : new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(parsed);
+};
+
+const formatTime = (value) => {
+  if (!value) return '';
+  const [hours, minutes] = String(value).slice(0, 5).split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes, 0, 0);
+  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
+};
+
+function toAnnouncement(item) {
+  const category = ANNOUNCEMENT_CATEGORIES.includes(item.category) ? item.category : 'Events';
+  const audienceLabels = {
+    ALL: 'All',
+    PARENTS: 'Parents',
+    TEACHERS: 'Teachers',
+    BOTH: 'Parents and teachers',
+    PRINCIPAL: 'Principal',
+    BACK_OFFICE: 'Back Office',
+    CORRESPONDENT: 'Correspondent',
+  };
+  const audience = audienceLabels[item.audience] ?? item.audience;
+  const scheduleDetails = item.entry_type === 'SCHEDULE'
+    ? [
+      item.event_time && `Starts at ${formatTime(item.event_time)}`,
+      item.end_time && `Ends at ${formatTime(item.end_time)}`,
+      item.location && `Location: ${item.location}`,
+    ].filter(Boolean)
+    : [];
+  const content = [item.content, ...scheduleDetails].filter(Boolean).join('\n\n');
+  const publishedDate = item.published_at ?? item.created_at;
+  const publishedTime = publishedDate ? new Date(publishedDate).getTime() : 0;
+  const isNew = publishedTime > 0 && Date.now() - publishedTime < 7 * 24 * 60 * 60 * 1000;
+
+  return {
+    id: `circular-schedule-${item.id}`,
+    title: item.title,
+    date: item.event_date ?? String(publishedDate ?? '').slice(0, 10),
+    category,
+    urgent: false,
+    isNew,
+    audience,
+    summary: content.length > 180 ? `${content.slice(0, 177).trimEnd()}…` : content,
+    content,
+    noticeType: item.entry_type === 'SCHEDULE' ? 'Schedule' : 'Circular',
+  };
+}
 
 const categoryStyles = {
   Academics: 'bg-rose-50 text-rose-600',
@@ -19,30 +70,27 @@ const categoryStyles = {
 
 export default function Announcements() {
   const navigate = useNavigate();
-  const role = (localStorage.getItem('role') ?? '').trim().toLowerCase();
-  const isParent = role === 'parent';
-  const [linkedGrades, setLinkedGrades] = useState([]);
+  const role = normalizeRole(localStorage.getItem('role'));
+  const [schoolAnnouncements, setSchoolAnnouncements] = useState([]);
+  const [schoolAnnouncementsError, setSchoolAnnouncementsError] = useState('');
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
-    if (!isParent) return undefined;
     let active = true;
-    APIClient.get('/dashboard/me')
+    setLoading(true);
+    APIClient.get('/announcements')
       .then(({ data }) => {
-        if (active) setLinkedGrades((data.children ?? []).map((child) => child.grade).filter(Boolean));
+        if (active) setSchoolAnnouncements((data.items ?? []).map(toAnnouncement));
       })
       .catch(() => {
-        // Keep general parent notices available if child-profile lookup fails.
-      });
+        if (active) setSchoolAnnouncementsError('Published school notices could not be loaded.');
+      })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [isParent]);
+  }, [role]);
 
-  const visibleAnnouncements = useMemo(
-    () => announcementsForRole(role, { linkedGrades }),
-    [role, linkedGrades],
-  );
-  const categories = useMemo(
-    () => ['All', ...new Set(visibleAnnouncements.map((announcement) => announcement.category))],
-    [visibleAnnouncements],
-  );
+  const visibleAnnouncements = schoolAnnouncements;
+  const categories = ['All', ...ANNOUNCEMENT_CATEGORIES];
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [readIds, setReadIds] = useState(() => new Set());
@@ -71,6 +119,17 @@ export default function Announcements() {
   };
 
   const unreadCount = visibleAnnouncements.filter((announcement) => announcement.isNew && !readIds.has(announcement.id)).length;
+  const descriptionByRole = {
+    parent: 'School notices and schedules shared with your family.',
+    teacher: 'School notices and schedules shared with teachers.',
+    back_office: 'Notices and updates shared with Back Office.',
+    accountant: 'Notices and updates shared with Back Office.',
+    super_admin: 'Notices and updates shared with the Correspondent.',
+    correspondent: 'Notices and updates shared with the Correspondent.',
+    admin: 'All published school announcements across every audience.',
+    administrator: 'All published school announcements across every audience.',
+    principal: 'All published school announcements across every audience.',
+  };
 
   return (
     <div className="space-y-8">
@@ -81,14 +140,14 @@ export default function Announcements() {
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-2xl font-bold text-slate-900">{isParent ? 'Family Announcements' : 'All Announcements'}</h1>
+              <h1 className="text-2xl font-bold text-slate-900">All Announcements</h1>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-600">
                   {unreadCount} new
                 </span>
               )}
             </div>
-            <p className="mt-1 text-sm text-slate-500">{isParent ? 'Notices, meetings, and reminders relevant to your family.' : 'School notices, events, academic updates, and payment reminders.'}</p>
+            <p className="mt-1 text-sm text-slate-500">{descriptionByRole[role] ?? 'Published school announcements and schedules.'}</p>
           </div>
         </div>
         <button
@@ -101,6 +160,7 @@ export default function Announcements() {
       </section>
 
       <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
+        {schoolAnnouncementsError && <p role="status" className="mb-4 text-sm text-rose-600">{schoolAnnouncementsError}</p>}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <label className="relative block w-full lg:max-w-md">
             <span className="sr-only">Search announcements</span>
@@ -134,7 +194,9 @@ export default function Announcements() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      {loading && <section role="status" className="rounded-3xl border border-slate-200 bg-white px-6 py-12 text-center text-sm text-slate-500">Loading announcements…</section>}
+
+      {!loading && <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {filteredAnnouncements.map((announcement) => {
           const isUnread = announcement.isNew && !readIds.has(announcement.id);
           return (
@@ -144,6 +206,7 @@ export default function Announcements() {
                   <span className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${categoryStyles[announcement.category] ?? 'bg-slate-100 text-slate-600'}`}>
                     {announcement.category}
                   </span>
+                  {announcement.noticeType && <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{announcement.noticeType}</span>}
                   {announcement.urgent && (
                     <span className="rounded-md bg-rose-600 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Important</span>
                   )}
@@ -169,9 +232,9 @@ export default function Announcements() {
             </article>
           );
         })}
-      </section>
+      </section>}
 
-      {filteredAnnouncements.length === 0 && (
+      {!loading && filteredAnnouncements.length === 0 && (
         <section className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
           <Bell className="mx-auto h-9 w-9 text-slate-300" />
           <h2 className="mt-3 text-lg font-bold text-slate-800">No announcements found</h2>
@@ -202,6 +265,7 @@ export default function Announcements() {
                 <span className={`rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wider ${categoryStyles[selectedAnnouncement.category] ?? 'bg-slate-100 text-slate-600'}`}>
                   {selectedAnnouncement.category}
                 </span>
+                {selectedAnnouncement.noticeType && <span className="rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{selectedAnnouncement.noticeType}</span>}
                 {selectedAnnouncement.urgent && (
                   <span className="rounded-md bg-rose-600 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-white">Important</span>
                 )}

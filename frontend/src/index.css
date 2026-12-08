@@ -101,6 +101,32 @@ body {
   box-shadow: 0 28px 70px rgba(30, 41, 89, 0.28) !important;
 }
 
+.calendar-day-dialog-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.58) transparent;
+}
+
+.calendar-day-dialog-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.calendar-day-dialog-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.calendar-day-dialog-scroll::-webkit-scrollbar-button,
+.calendar-day-dialog-scroll::-webkit-scrollbar-corner {
+  display: none;
+  background: transparent;
+}
+
+.calendar-day-dialog-scroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.58);
+  background-clip: padding-box;
+}
+
 .app-surface main .bg-white {
   background-color: rgba(250, 251, 255, 0.9);
   background-image: linear-gradient(145deg, rgba(238, 242, 255, 0.74), rgba(255, 255, 255, 0.72) 48%, rgba(236, 253, 245, 0.64));

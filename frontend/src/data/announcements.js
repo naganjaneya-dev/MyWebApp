@@ -67,6 +67,8 @@ export const announcements = [
   },
 ];
 
+export const ANNOUNCEMENT_CATEGORIES = ['Academics', 'Events', 'Meeting', 'Fees'];
+
 export const announcementCategories = ['All', ...new Set(announcements.map((announcement) => announcement.category))];
 
 export function announcementsForRole(role, { linkedGrades = [] } = {}) {

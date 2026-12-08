@@ -363,14 +363,6 @@ function AdminDashboard() {
           </button>
           <button
             type="button"
-            onClick={() => navigate('/calendar')}
-            className="bg-white/10 hover:bg-white/20 text-white font-semibold px-4 py-2.5 rounded-xl text-sm border border-white/10 transition-colors flex items-center space-x-2"
-          >
-            <Calendar className="w-4 h-4" />
-            <span>View Calendar</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setIsReportDialogOpen(true)}
             className="bg-white text-indigo-900 hover:bg-indigo-50 font-semibold px-4 py-2.5 rounded-xl text-sm shadow-lg transition-colors flex items-center space-x-2"
           >

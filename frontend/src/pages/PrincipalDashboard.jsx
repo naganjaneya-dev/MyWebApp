@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
-  Calendar,
   CalendarCheck,
   CreditCard,
   FileText,
@@ -525,7 +524,6 @@ export default function PrincipalDashboard() {
         <Link to="/attendance" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><CalendarCheck className="h-4 w-4 text-teal-600" />Attendance</Link>
         <Link to="/leave-requests" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ShieldCheck className="h-4 w-4 text-indigo-600" />Leave requests</Link>
         <Link to="/academics" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><BookOpen className="h-4 w-4 text-violet-600" />Academics</Link>
-        <Link to="/calendar" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><Calendar className="h-4 w-4 text-blue-600" />Calendar</Link>
         <Link to="/announcements" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileText className="h-4 w-4 text-orange-600" />Announcements</Link>
         <button type="button" onClick={() => setReportOpen(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><FileText className="h-4 w-4 text-indigo-600" />Generate report</button>
         <Link to="/dashboard?view=analytics" className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"><TrendingUp className="h-4 w-4 text-indigo-600" />Full analytics</Link>

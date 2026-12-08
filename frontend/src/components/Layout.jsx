@@ -83,14 +83,16 @@ export default function Layout() {
     { name: 'Attendance', href: '/attendance', icon: CheckCircle2 },
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
     { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
+    { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
+    { name: 'Announcements', href: '/announcements', icon: Bell },
     { name: 'Marks', href: '/marks', icon: BookOpen },
     { name: 'Academics', href: '/academics', icon: BookOpen },
-    { name: 'Schedule', href: '/calendar', icon: Calendar },
   ];
   const backOfficeNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Fee Payment', href: '/fees', icon: CreditCard },
     { name: 'Employee Salaries', href: '/salaries', icon: UserCheck },
+    { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const frontOfficeNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -99,12 +101,12 @@ export default function Layout() {
     { name: 'Teacher Attendance', href: '/attendance', icon: CheckCircle2 },
     { name: 'Non Teaching Staff', href: '/non-teaching-staff', icon: FileText },
     { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
+    { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
   ];
   const parentNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Fee Payment', href: '/fees', icon: CreditCard },
-    { name: 'Schedule', href: '/calendar', icon: Calendar },
     { name: 'Announcements', href: '/announcements', icon: Bell },
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
     { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
@@ -120,17 +122,20 @@ export default function Layout() {
     { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const studentNavigation = personalNavigation.filter((item) => item.href !== '/leave-requests' && item.href !== '/salary-slip');
+  const teacherNavigation = personalNavigation.filter((item) => item.href !== '/calendar');
   const managementOnlyPaths = ['/staff-accounts', '/user-accounts'];
   const correspondentNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Staff Payroll Details', href: '/staff-payroll', icon: Receipt },
     { name: 'School Capacity Plan', href: '/school-capacity', icon: BookOpen },
     { name: 'User Accounts', href: '/user-accounts', icon: Users },
+    { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
+    { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const adminNavigationItems = isManagement
     ? adminNavigation
     : adminNavigation.filter((item) => !managementOnlyPaths.includes(item.href));
-  const navigation = isCorrespondent ? correspondentNavigation : isAdmin ? adminNavigationItems : isFrontOffice ? frontOfficeNavigation : canManageFees ? backOfficeNavigation : role === 'parent' ? parentNavigation : role === 'student' ? studentNavigation : personalNavigation;
+  const navigation = isCorrespondent ? correspondentNavigation : isAdmin ? adminNavigationItems : isFrontOffice ? frontOfficeNavigation : canManageFees ? backOfficeNavigation : role === 'parent' ? parentNavigation : role === 'student' ? studentNavigation : role === 'teacher' ? teacherNavigation : personalNavigation;
   const titleRoleName = isManagement
     ? 'Management'
     : role === 'super_admin'
@@ -143,6 +148,7 @@ export default function Layout() {
     '/staff-payroll': 'Staff Payroll Details',
     '/school-capacity': 'School Capacity Plan',
     '/calendar': 'Schedule',
+    '/circulars-schedules': 'Circulars & Schedules',
     '/announcements': 'Announcements',
     '/students': 'Students',
     '/teachers': 'Staff',
@@ -266,6 +272,20 @@ export default function Layout() {
       icon: BookOpen,
       keywords: ['marks', 'mark', 'results', 'exam result', 'scores', 'grades'],
     },
+    {
+      name: 'Circulars & Schedules',
+      description: 'View or manage school circulars, schedules, and desk requests',
+      href: '/circulars-schedules',
+      icon: Calendar,
+      keywords: ['circular', 'circulars', 'schedule', 'schedules', 'desk request', 'notice'],
+    },
+    {
+      name: 'Announcements',
+      description: 'View published announcements for your role',
+      href: '/announcements',
+      icon: Bell,
+      keywords: ['announcement', 'announcements', 'notice', 'notices', 'news'],
+    },
   ];
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
@@ -273,19 +293,20 @@ export default function Layout() {
     { name: 'Dashboard', description: 'Open the school overview', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'school', 'overview'] },
     { name: 'Staff Payroll Details', description: 'Edit staff costs and monthly payroll estimates', href: '/staff-payroll', icon: Receipt, keywords: ['staff', 'payroll', 'salary', 'cost', 'estimate', 'budget'] },
     { name: 'School Capacity Plan', description: 'Plan classrooms, enrollment, sections, and teaching capacity', href: '/school-capacity', icon: BookOpen, keywords: ['capacity', 'classroom', 'rooms', 'seats', 'sections', 'enrollment', 'teachers', 'school plan'] },
-    ...searchTargets.filter((target) => target.href === '/user-accounts'),
+    ...searchTargets.filter((target) => ['/user-accounts', '/circulars-schedules', '/announcements'].includes(target.href)),
   ] : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
     { name: 'Students', description: 'View the student directory and add enrollments', href: '/students', icon: Users, keywords: ['student', 'students', 'enrollment', 'grade', 'admission'] },
     { name: 'Staff', description: 'View the staff directory and add staff', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
+    { name: 'Circulars & Schedules', description: 'Publish circulars and schedules or process management desk requests', href: '/circulars-schedules', icon: Calendar, keywords: ['circular', 'schedule', 'desk request', 'notice'] },
   ] : canManageFees ? [
     { name: 'Dashboard', description: 'Open the finance workspace', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'finance'] },
     { name: 'Fee Invoices', description: 'Manage fee invoices and payment history', href: '/fees', icon: CreditCard, keywords: ['fee', 'fees', 'payment', 'payments', 'invoice', 'invoices', 'ledger'] },
     { name: 'Employee Salaries', description: 'Manage monthly salary amounts and payroll payments', href: '/salaries', icon: UserCheck, keywords: ['employee', 'employees', 'salary', 'salaries', 'payroll', 'pay'] },
+    { name: 'Announcements', description: 'Read announcements shared with Back Office', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'notice', 'notices', 'news'] },
   ] : role === 'parent' ? [
     { name: 'Dashboard', description: 'Open your family dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'children', 'students'] },
     { name: 'Fee Payments', description: 'Review and pay linked students’ invoices', href: '/fees', icon: CreditCard, keywords: ['fee', 'fees', 'payment', 'payments', 'invoice', 'invoices'] },
-    { name: 'Schedule', description: 'View linked students’ weekly schedules', href: '/calendar', icon: Calendar, keywords: ['schedule', 'calendar', 'timetable', 'class'] },
     { name: 'Announcements', description: 'Read notices relevant to your family', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'news', 'school'] },
     { name: 'Leave Requests', description: 'Apply for your child and review request status', href: '/leave-requests', icon: FileText, keywords: ['leave', 'absence', 'time off', 'permission'] },
     { name: 'Marks', description: 'View marks and results for linked students', href: '/marks', icon: BookOpen, keywords: ['marks', 'results', 'exam', 'scores'] },
@@ -294,6 +315,13 @@ export default function Layout() {
     { name: 'Attendance', description: 'View your attendance record', href: '/attendance', icon: CheckCircle2, keywords: ['attendance', 'present', 'absent', 'late', 'roll call'] },
     { name: 'Marks', description: 'View your exam results', href: '/marks', icon: BookOpen, keywords: ['marks', 'results', 'exam', 'scores'] },
     { name: 'Schedule', description: 'View your school schedule', href: '/calendar', icon: Calendar, keywords: ['schedule', 'calendar', 'timetable'] },
+    { name: 'Announcements', description: 'Read school announcements', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'news'] },
+  ] : role === 'teacher' ? [
+    { name: 'Dashboard', description: 'Open your personal dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home'] },
+    { name: 'Attendance', description: 'Mark or view attendance', href: '/attendance', icon: CheckCircle2, keywords: ['attendance', 'present', 'absent', 'late', 'roll call'] },
+    { name: 'Marks', description: 'Enter marks or view exam results', href: '/marks', icon: BookOpen, keywords: ['marks', 'results', 'exam', 'scores'] },
+    { name: 'Salary Slip', description: 'View your monthly salary slip after it is released', href: '/salary-slip', icon: Receipt, keywords: ['salary', 'payslip', 'payroll', 'payment', 'earnings'] },
+    { name: 'Leave Requests', description: 'Apply for leave or review class and teacher requests', href: '/leave-requests', icon: FileText, keywords: ['leave', 'absence', 'time off', 'permission', 'admin approval'] },
     { name: 'Announcements', description: 'Read school announcements', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'news'] },
   ] : [
     { name: 'Dashboard', description: 'Open your personal dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home'] },
@@ -403,19 +431,25 @@ export default function Layout() {
   if (localStorage.getItem('must_change_password') === 'true') {
     return <Navigate to="/change-password" replace />;
   }
-  if (isCorrespondent && !['/dashboard', '/staff-payroll', '/school-capacity', '/user-accounts'].includes(location.pathname)) {
+  if (isCorrespondent && !['/dashboard', '/staff-payroll', '/school-capacity', '/user-accounts', '/circulars-schedules', '/announcements'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns'].includes(location.pathname)) {
+  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules'].includes(location.pathname)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/calendar' && (isAdmin || role === 'parent' || role === 'teacher')) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/non-teaching-staff' && !isFrontOffice && !canManageFees) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/parent-concerns' && !isFrontOffice && !isAdmin && role !== 'parent') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/circulars-schedules' && !isFrontOffice && !isAdmin && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/permissions' && !isFrontOffice && !isAdmin) {

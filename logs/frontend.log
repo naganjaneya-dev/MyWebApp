@@ -1,7 +1,0 @@
-
-  VITE v8.3.5  ready in 723 ms
-
-  ➜  Local:   http://localhost:5173/
-  ➜  Network: http://192.168.29.107:5173/  Wi-Fi
-  ➜  Network: http://172.21.192.1:5173/    vEthernet (WSL (Hyp…
-11:35:41 pm [vite] (client) hmr update /src/pages/Login.jsx, /src/index.css

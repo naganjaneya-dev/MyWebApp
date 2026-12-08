@@ -1,9 +1,0 @@
-INFO:     127.0.0.1:50772 - "GET /openapi.json HTTP/1.1" 200 OK
-INFO:     127.0.0.1:62504 - "GET /dashboard/me HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61480 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61482 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61479 - "GET /dashboard/me HTTP/1.1" 200 OK
-INFO:     127.0.0.1:61483 - "GET /dashboard/me HTTP/1.1" 200 OK
-INFO:     127.0.0.1:54299 - "POST /notifications/4f570ac1-92ee-48ff-9855-911d7b606ace/read HTTP/1.1" 200 OK
-INFO:     127.0.0.1:54300 - "GET /parent-concerns HTTP/1.1" 200 OK
-INFO:     127.0.0.1:55672 - "GET /parent-concerns HTTP/1.1" 200 OK
