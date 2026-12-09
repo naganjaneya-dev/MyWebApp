@@ -13,6 +13,7 @@ const emptyForm = {
   audience: 'PARENTS',
   category: 'Events',
   event_date: '',
+  end_date: '',
   event_time: '',
   end_time: '',
   location: '',
@@ -78,7 +79,7 @@ function EntryCard({ item, isFrontOffice, onReview, actingId, actionNote, onNote
             </div>
           </div>
         </div>
-        {item.event_date && <span className="shrink-0 text-xs font-semibold text-slate-500">{formatDate(item.event_date)}</span>}
+        {item.event_date && <span className="shrink-0 text-xs font-semibold text-slate-500">{formatDate(item.event_date)}{item.end_date && item.end_date !== item.event_date ? ` – ${formatDate(item.end_date)}` : ''}</span>}
       </div>
 
       <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.content}</p>
@@ -299,25 +300,32 @@ export default function CircularsSchedules() {
 }
 
 function DirectEntryForm({ initialDate, onPublished }) {
-  const [form, setForm] = useState({ ...emptyForm, event_date: initialDate });
+  const [form, setForm] = useState({ ...emptyForm, event_date: initialDate, end_date: initialDate });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const updateForm = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+  const updateForm = (field, value) => setForm((current) => {
+    const next = { ...current, [field]: value };
+    if (field === 'event_date' && next.end_date && next.end_date < value) next.end_date = value;
+    if (field === 'event_time' && next.end_time && next.end_time <= value) next.end_time = '';
+    return next;
+  });
 
   const submit = async (event) => {
     event.preventDefault();
     setError('');
     setSaving(true);
+    const hasScheduleDetails = ['Academics', 'Meeting'].includes(form.category);
     const payload = {
-      entry_type: form.entry_type,
+      entry_type: hasScheduleDetails ? 'SCHEDULE' : 'CIRCULAR',
       title: form.title.trim(),
       content: form.content.trim(),
       audience: form.audience,
       category: form.category,
       event_date: form.event_date,
-      event_time: form.entry_type === 'SCHEDULE' ? form.event_time || null : null,
-      end_time: form.entry_type === 'SCHEDULE' ? form.end_time || null : null,
-      location: form.entry_type === 'SCHEDULE' ? form.location.trim() || null : null,
+      end_date: form.category === 'Academics' ? form.end_date || null : null,
+      event_time: hasScheduleDetails ? form.event_time || null : null,
+      end_time: hasScheduleDetails ? form.end_time || null : null,
+      location: form.category === 'Meeting' ? form.location.trim() || null : null,
     };
     try {
       const { data } = await APIClient.post('/circulars-schedules', payload);
@@ -361,13 +369,29 @@ function DirectEntryForm({ initialDate, onPublished }) {
         <label className="block text-xs font-semibold text-slate-700">Details
           <textarea required minLength={5} maxLength={10000} rows={3} value={form.content} onChange={(event) => updateForm('content', event.target.value)} placeholder="Write the information recipients need to know" className={`${inputClasses} mt-1.5 resize-y`} />
         </label>
-        {form.entry_type === 'SCHEDULE' && (
-          <div className="grid gap-3 sm:grid-cols-3">
+        {form.category === 'Academics' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">Start date
+              <input required type="date" value={form.event_date} max={form.end_date || undefined} onChange={(event) => updateForm('event_date', event.target.value)} className={`${inputClasses} mt-1.5`} />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">End date
+              <input required type="date" min={form.event_date || undefined} value={form.end_date} onChange={(event) => updateForm('end_date', event.target.value)} className={`${inputClasses} mt-1.5`} />
+            </label>
             <label className="block text-xs font-semibold text-slate-700">Start time
-              <input type="time" value={form.event_time} onChange={(event) => updateForm('event_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
+              <input required type="time" value={form.event_time} onChange={(event) => updateForm('event_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">End time
-              <input type="time" min={form.event_time || undefined} value={form.end_time} onChange={(event) => updateForm('end_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
+              <input required type="time" min={form.event_time || undefined} value={form.end_time} onChange={(event) => updateForm('end_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
+            </label>
+          </div>
+        )}
+        {form.category === 'Meeting' && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-slate-700">Start time
+              <input required type="time" value={form.event_time} onChange={(event) => updateForm('event_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">End time
+              <input required type="time" min={form.event_time || undefined} value={form.end_time} onChange={(event) => updateForm('end_time', event.target.value)} className={`${inputClasses} mt-1.5`} />
             </label>
             <label className="block text-xs font-semibold text-slate-700">Location
               <input maxLength={200} value={form.location} onChange={(event) => updateForm('location', event.target.value)} placeholder="Optional" className={`${inputClasses} mt-1.5`} />

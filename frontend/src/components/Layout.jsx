@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
   Users,
@@ -84,6 +84,7 @@ export default function Layout() {
     { name: 'Leave Requests', href: '/leave-requests', icon: FileText },
     { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
     { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
+    { name: 'Stationary', href: '/stationery', icon: Receipt },
     { name: 'Announcements', href: '/announcements', icon: Bell },
     { name: 'Marks', href: '/marks', icon: BookOpen },
     { name: 'Academics', href: '/academics', icon: BookOpen },
@@ -92,6 +93,7 @@ export default function Layout() {
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Fee Payment', href: '/fees', icon: CreditCard },
     { name: 'Employee Salaries', href: '/salaries', icon: UserCheck },
+    { name: 'Stationary', href: '/stationery', icon: Receipt },
     { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const frontOfficeNavigation = [
@@ -102,6 +104,7 @@ export default function Layout() {
     { name: 'Non Teaching Staff', href: '/non-teaching-staff', icon: FileText },
     { name: 'Parent Concerns', href: '/parent-concerns', icon: FileText },
     { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
+    { name: 'Stationary', href: '/stationery', icon: Receipt },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
   ];
   const parentNavigation = [
@@ -122,7 +125,10 @@ export default function Layout() {
     { name: 'Announcements', href: '/announcements', icon: Bell },
   ];
   const studentNavigation = personalNavigation.filter((item) => item.href !== '/leave-requests' && item.href !== '/salary-slip');
-  const teacherNavigation = personalNavigation.filter((item) => item.href !== '/calendar');
+  const teacherNavigation = [
+    ...personalNavigation.filter((item) => item.href !== '/calendar'),
+    { name: 'Stationary', href: '/stationery', icon: Receipt },
+  ];
   const managementOnlyPaths = ['/staff-accounts', '/user-accounts'];
   const correspondentNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -149,6 +155,7 @@ export default function Layout() {
     '/school-capacity': 'School Capacity Plan',
     '/calendar': 'Schedule',
     '/circulars-schedules': 'Circulars & Schedules',
+    '/stationery': 'Stationary',
     '/announcements': 'Announcements',
     '/students': 'Students',
     '/teachers': 'Staff',
@@ -280,6 +287,13 @@ export default function Layout() {
       keywords: ['circular', 'circulars', 'schedule', 'schedules', 'desk request', 'notice'],
     },
     {
+      name: 'Stationary',
+      description: 'Request, approve, and track stationery purchases',
+      href: '/stationery',
+      icon: Receipt,
+      keywords: ['stationary', 'stationery', 'supply', 'supplies', 'purchase', 'bill'],
+    },
+    {
       name: 'Announcements',
       description: 'View published announcements for your role',
       href: '/announcements',
@@ -299,10 +313,12 @@ export default function Layout() {
     { name: 'Staff', description: 'View the staff directory and add staff', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
     { name: 'Circulars & Schedules', description: 'Publish circulars and schedules or process management desk requests', href: '/circulars-schedules', icon: Calendar, keywords: ['circular', 'schedule', 'desk request', 'notice'] },
+    { name: 'Stationary', description: 'Review stationery requests, send them for approval, and record purchases', href: '/stationery', icon: Receipt, keywords: ['stationary', 'stationery', 'supplies', 'purchase', 'approval', 'bill'] },
   ] : canManageFees ? [
     { name: 'Dashboard', description: 'Open the finance workspace', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'finance'] },
     { name: 'Fee Invoices', description: 'Manage fee invoices and payment history', href: '/fees', icon: CreditCard, keywords: ['fee', 'fees', 'payment', 'payments', 'invoice', 'invoices', 'ledger'] },
     { name: 'Employee Salaries', description: 'Manage monthly salary amounts and payroll payments', href: '/salaries', icon: UserCheck, keywords: ['employee', 'employees', 'salary', 'salaries', 'payroll', 'pay'] },
+    { name: 'Stationary', description: 'Approve stationery requests and confirm physical bills', href: '/stationery', icon: Receipt, keywords: ['stationary', 'stationery', 'supplies', 'approval', 'bill'] },
     { name: 'Announcements', description: 'Read announcements shared with Back Office', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'notice', 'notices', 'news'] },
   ] : role === 'parent' ? [
     { name: 'Dashboard', description: 'Open your family dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'children', 'students'] },
@@ -323,6 +339,7 @@ export default function Layout() {
     { name: 'Salary Slip', description: 'View your monthly salary slip after it is released', href: '/salary-slip', icon: Receipt, keywords: ['salary', 'payslip', 'payroll', 'payment', 'earnings'] },
     { name: 'Leave Requests', description: 'Apply for leave or review class and teacher requests', href: '/leave-requests', icon: FileText, keywords: ['leave', 'absence', 'time off', 'permission', 'admin approval'] },
     { name: 'Announcements', description: 'Read school announcements', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'news'] },
+    { name: 'Stationary', description: 'Request stationery and track approval', href: '/stationery', icon: Receipt, keywords: ['stationary', 'stationery', 'supplies', 'request'] },
   ] : [
     { name: 'Dashboard', description: 'Open your personal dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home'] },
     { name: 'Attendance', description: 'Mark or view attendance', href: '/attendance', icon: CheckCircle2, keywords: ['attendance', 'present', 'absent', 'late', 'roll call'] },
@@ -437,7 +454,7 @@ export default function Layout() {
   if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules'].includes(location.pathname)) {
+  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules', '/stationery'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/calendar' && (isAdmin || role === 'parent' || role === 'teacher')) {
@@ -523,12 +540,10 @@ export default function Layout() {
             const Icon = item.icon;
             const isActive = location.pathname === item.href;
             return (
-              <button
+              <Link
                 key={item.name}
-                onClick={() => {
-                  if (item.href !== '#') navigate(item.href);
-                  setSidebarOpen(false);
-                }}
+                to={item.href}
+                onClick={() => setSidebarOpen(false)}
                 className={`w-full flex items-center space-x-3 px-3 py-3 rounded-xl font-medium text-sm transition-all duration-200 ${
                   isActive
                     ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
@@ -537,7 +552,7 @@ export default function Layout() {
               >
                 <Icon className={`w-5 h-5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
                 <span>{item.name}</span>
-              </button>
+              </Link>
             );
           })}
         </nav>

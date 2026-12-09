@@ -41,7 +41,7 @@ def list_announcements(
 
     items = [dict(row) for row in db.execute(text(f"""
         SELECT item.id, item.entry_type, item.title, item.content, item.audience,
-               item.category, item.event_date, item.event_time::text AS event_time,
+               item.category, item.event_date, item.end_date, item.event_time::text AS event_time,
                item.end_time::text AS end_time, item.location,
                item.created_at, item.published_at
         FROM circular_schedule_items item

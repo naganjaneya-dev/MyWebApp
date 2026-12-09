@@ -121,6 +121,57 @@ def _ensure_initial_password_column():
                     CREATE INDEX IF NOT EXISTS idx_user_notifications_recipient
                     ON user_notifications (user_id, created_at DESC)
                 """))
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS stationery_requests (
+                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                        item_name VARCHAR(200) NOT NULL,
+                        quantity INTEGER NOT NULL CHECK (quantity > 0),
+                        purpose TEXT NOT NULL,
+                        needed_by DATE,
+                        status VARCHAR(30) NOT NULL DEFAULT 'PENDING_FRONT_OFFICE'
+                            CHECK (status IN (
+                                'PENDING_FRONT_OFFICE', 'PENDING_BACK_OFFICE',
+                                'REJECTED_FRONT_OFFICE', 'REJECTED_BACK_OFFICE',
+                                'APPROVED', 'PURCHASED', 'BILL_SUBMITTED', 'COMPLETED'
+                            )),
+                        requested_by UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                        requested_for UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                        front_office_note TEXT,
+                        front_office_reviewed_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        front_office_reviewed_at TIMESTAMPTZ,
+                        forwarded_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        forwarded_at TIMESTAMPTZ,
+                        back_office_note TEXT,
+                        back_office_reviewed_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        back_office_reviewed_at TIMESTAMPTZ,
+                        vendor_name VARCHAR(200),
+                        purchase_amount NUMERIC(12,2),
+                        purchase_date DATE,
+                        purchase_note TEXT,
+                        bill_is_physical BOOLEAN NOT NULL DEFAULT FALSE,
+                        purchased_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        purchased_at TIMESTAMPTZ,
+                        bill_submitted_at TIMESTAMPTZ,
+                        bill_received_at TIMESTAMPTZ,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        CONSTRAINT stationery_purchase_amount_valid
+                            CHECK (purchase_amount IS NULL OR purchase_amount >= 0),
+                        CONSTRAINT stationery_physical_bill_valid
+                            CHECK (bill_submitted_at IS NULL OR bill_is_physical),
+                        CONSTRAINT stationery_bill_receipt_valid
+                            CHECK (bill_received_at IS NULL OR bill_submitted_at IS NOT NULL)
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_stationery_requests_school_status
+                    ON stationery_requests (school_id, status, created_at DESC)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_stationery_requests_requester
+                    ON stationery_requests (school_id, requested_by, requested_for, created_at DESC)
+                """))
                 concern_dependencies_exist = connection.execute(text("""
                     SELECT to_regclass('parents') IS NOT NULL
                        AND to_regclass('students') IS NOT NULL
@@ -224,6 +275,7 @@ def _ensure_initial_password_column():
                             category VARCHAR(30) NOT NULL DEFAULT 'Events'
                                 CHECK (category IN ('Academics', 'Events', 'Meeting', 'Fees')),
                             event_date DATE,
+                            end_date DATE,
                             event_time TIME,
                             end_time TIME,
                             location VARCHAR(200),
@@ -239,9 +291,24 @@ def _ensure_initial_password_column():
                             reviewed_at TIMESTAMPTZ,
                             CONSTRAINT circular_schedule_event_date_required
                                 CHECK (entry_type <> 'SCHEDULE' OR event_date IS NOT NULL),
+                            CONSTRAINT circular_schedule_dates_valid
+                                CHECK (end_date IS NULL OR event_date IS NULL OR end_date >= event_date),
                             CONSTRAINT circular_schedule_times_valid
                                 CHECK (end_time IS NULL OR event_time IS NULL OR end_time > event_time)
                         )
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        ADD COLUMN IF NOT EXISTS end_date DATE
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        DROP CONSTRAINT IF EXISTS circular_schedule_dates_valid
+                    """))
+                    connection.execute(text("""
+                        ALTER TABLE circular_schedule_items
+                        ADD CONSTRAINT circular_schedule_dates_valid
+                        CHECK (end_date IS NULL OR event_date IS NULL OR end_date >= event_date)
                     """))
                     connection.execute(text("""
                         ALTER TABLE circular_schedule_items

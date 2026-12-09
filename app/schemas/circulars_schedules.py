@@ -18,6 +18,7 @@ class CircularScheduleData(BaseModel):
     audience: Audience
     category: AnnouncementCategory = "Events"
     event_date: date | None = None
+    end_date: date | None = None
     event_time: time | None = None
     end_time: time | None = None
     location: str | None = Field(default=None, max_length=200)
@@ -31,6 +32,16 @@ class CircularScheduleData(BaseModel):
     def validate_schedule_details(self):
         if self.entry_type == "SCHEDULE" and self.event_date is None:
             raise ValueError("A date is required for schedule entries.")
+        if self.end_date and self.event_date and self.end_date < self.event_date:
+            raise ValueError("The end date must be the same as or later than the start date.")
+        if self.entry_type == "SCHEDULE" and self.category == "Academics":
+            if self.end_date is None:
+                raise ValueError("An end date is required for academic schedules.")
+            if self.event_time is None or self.end_time is None:
+                raise ValueError("Start and end times are required for academic schedules.")
+        if self.entry_type == "SCHEDULE" and self.category == "Meeting":
+            if self.event_time is None or self.end_time is None:
+                raise ValueError("Start and end times are required for meetings.")
         if self.end_time and self.event_time and self.end_time <= self.event_time:
             raise ValueError("The end time must be later than the start time.")
         if self.entry_type == "CIRCULAR" and (self.event_time or self.end_time or self.location):

@@ -27,6 +27,12 @@ function formatTime(value) {
   return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
+function formatShortDate(dateKey) {
+  if (!dateKey) return '';
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(year, month - 1, day));
+}
+
 function itemStatusStyle(status) {
   if (status === 'PUBLISHED') return 'bg-emerald-50 text-emerald-700';
   if (status === 'REJECTED') return 'bg-rose-50 text-rose-700';
@@ -48,12 +54,15 @@ function CalendarItem({ item, showStatus }) {
   const Icon = schedule ? Calendar : FileText;
   const time = item.event_time ? formatTime(item.event_time) : '';
   const endTime = item.end_time ? formatTime(item.end_time) : '';
+  const startDate = circularDateKey(item);
+  const endDate = item.end_date || startDate;
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="break-words text-sm font-bold text-slate-900">{item.title}</h3>
+          {startDate && <p className="mt-1 text-xs font-medium text-slate-500">{formatShortDate(startDate)}{endDate && endDate !== startDate ? ` – ${formatShortDate(endDate)}` : ''}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold">
             <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${schedule ? 'bg-violet-50 text-violet-700' : 'bg-indigo-50 text-indigo-700'}`}><Icon className="h-3.5 w-3.5" />{schedule ? 'Schedule' : 'Circular'}</span>
             {item.category && <span className="rounded-full bg-fuchsia-50 px-2.5 py-1 text-fuchsia-700">{item.category}</span>}
@@ -127,11 +136,11 @@ export default function CircularsMonthCalendar({
     });
   }, [visibleMonth]);
 
-  const itemsByDate = useMemo(() => calendarItems.reduce((byDate, item) => {
-    const key = circularDateKey(item);
-    if (key) byDate[key] = [...(byDate[key] ?? []), item];
-    return byDate;
-  }, {}), [calendarItems]);
+  const itemsByDate = useMemo(() => Object.fromEntries(days.map(({ key }) => [key, calendarItems.filter((item) => {
+    const startDate = circularDateKey(item);
+    const endDate = item.end_date || startDate;
+    return startDate && endDate && startDate <= key && key <= endDate;
+  })])), [calendarItems, days]);
   const selectedItems = selectedDateKey ? itemsByDate[selectedDateKey] ?? [] : [];
 
   const openDate = (day) => {

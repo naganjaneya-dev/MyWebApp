@@ -34,7 +34,7 @@ def _select_items(db: Session, school_id, where_clause: str, params: dict):
     return [dict(row) for row in db.execute(text(f"""
         SELECT item.id, item.entry_type, item.title, item.content, item.audience,
                item.category,
-               item.event_date, item.event_time::text AS event_time,
+               item.event_date, item.end_date, item.event_time::text AS event_time,
                item.end_time::text AS end_time, item.location, item.status,
                item.review_note, item.created_at, item.published_at,
                item.created_by, item.published_by,
@@ -55,12 +55,12 @@ def _insert_item(db: Session, school_id, user_id, payload: CircularScheduleData,
     is_published = status_value == "PUBLISHED"
     row = db.execute(text("""
         INSERT INTO circular_schedule_items (
-            school_id, entry_type, title, content, audience, category, event_date,
+            school_id, entry_type, title, content, audience, category, event_date, end_date,
             event_time, end_time, location, status, created_by, published_by,
             published_at
         ) VALUES (
             :school_id, :entry_type, :title, :content, :audience, :category, :event_date,
-            :event_time, :end_time, :location, :status, :user_id,
+            :end_date, :event_time, :end_time, :location, :status, :user_id,
             :published_by, CASE WHEN :is_published THEN now() ELSE NULL END
         )
         RETURNING id
@@ -72,6 +72,7 @@ def _insert_item(db: Session, school_id, user_id, payload: CircularScheduleData,
         "audience": payload.audience,
         "category": payload.category,
         "event_date": payload.event_date,
+        "end_date": payload.end_date,
         "event_time": payload.event_time,
         "end_time": payload.end_time,
         "location": payload.location,

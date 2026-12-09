@@ -9,6 +9,7 @@ const SchoolCapacityPlan = lazy(() => import('./pages/SchoolCapacityPlan'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Announcements = lazy(() => import('./pages/Announcements'));
 const CircularsSchedules = lazy(() => import('./pages/CircularsSchedules'));
+const Stationery = lazy(() => import('./pages/Stationery'));
 const Students = lazy(() => import('./pages/Students'));
 const Teachers = lazy(() => import('./pages/Teachers'));
 const FeePayment = lazy(() => import('./pages/FeePayment'));
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/announcements" element={<Announcements />} />
             <Route path="/circulars-schedules" element={<CircularsSchedules />} />
+            <Route path="/stationery" element={<Stationery />} />
             <Route path="/students" element={<Students />} />
             <Route path="/teachers" element={<Teachers />} />
             <Route path="/staff-accounts" element={<StaffAccounts />} />

@@ -37,6 +37,7 @@ function toAnnouncement(item) {
   const audience = audienceLabels[item.audience] ?? item.audience;
   const scheduleDetails = item.entry_type === 'SCHEDULE'
     ? [
+      item.end_date && item.end_date !== item.event_date && `Dates: ${formatDate(item.event_date)} – ${formatDate(item.end_date)}`,
       item.event_time && `Starts at ${formatTime(item.event_time)}`,
       item.end_time && `Ends at ${formatTime(item.end_time)}`,
       item.location && `Location: ${item.location}`,
