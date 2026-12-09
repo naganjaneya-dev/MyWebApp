@@ -12,6 +12,7 @@ from app.api import dashboard
 from app.api import fees
 from app.api import salaries
 from app.api import students
+from app.api import admissions
 from app.api import teachers
 from app.api import academics
 from app.api import attendance
@@ -100,6 +101,7 @@ app.include_router(dashboard.router)
 app.include_router(fees.router)
 app.include_router(salaries.router)
 app.include_router(students.router)
+app.include_router(admissions.router)
 app.include_router(teachers.router)
 app.include_router(academics.router)
 app.include_router(attendance.router)

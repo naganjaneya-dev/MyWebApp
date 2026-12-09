@@ -99,6 +99,7 @@ export default function Layout() {
   const frontOfficeNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Students', href: '/students', icon: Users },
+    { name: 'New Admission', href: '/new-admission', icon: Users },
     { name: 'Staff', href: '/teachers', icon: UserCheck },
     { name: 'Teacher Attendance', href: '/attendance', icon: CheckCircle2 },
     { name: 'Non Teaching Staff', href: '/non-teaching-staff', icon: FileText },
@@ -156,6 +157,7 @@ export default function Layout() {
     '/calendar': 'Schedule',
     '/circulars-schedules': 'Circulars & Schedules',
     '/stationery': 'Stationary',
+    '/new-admission': 'New Admission',
     '/announcements': 'Announcements',
     '/students': 'Students',
     '/teachers': 'Staff',
@@ -309,6 +311,7 @@ export default function Layout() {
     { name: 'School Capacity Plan', description: 'Plan classrooms, enrollment, sections, and teaching capacity', href: '/school-capacity', icon: BookOpen, keywords: ['capacity', 'classroom', 'rooms', 'seats', 'sections', 'enrollment', 'teachers', 'school plan'] },
     ...searchTargets.filter((target) => ['/user-accounts', '/circulars-schedules', '/announcements'].includes(target.href)),
   ] : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
+    { name: 'New Admission', description: 'Record enquiries, print meeting handouts, and share required documents', href: '/new-admission', icon: Users, keywords: ['new admission', 'enquiry', 'enrollment', 'documents'] },
     { name: 'Students', description: 'View the student directory and add enrollments', href: '/students', icon: Users, keywords: ['student', 'students', 'enrollment', 'grade', 'admission'] },
     { name: 'Staff', description: 'View the staff directory and add staff', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
@@ -454,7 +457,10 @@ export default function Layout() {
   if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (isFrontOffice && !['/dashboard', '/students', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules', '/stationery'].includes(location.pathname)) {
+  if (isFrontOffice && !['/dashboard', '/students', '/new-admission', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules', '/stationery'].includes(location.pathname)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  if (location.pathname === '/new-admission' && !isFrontOffice) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/calendar' && (isAdmin || role === 'parent' || role === 'teacher')) {

@@ -172,6 +172,36 @@ def _ensure_initial_password_column():
                     CREATE INDEX IF NOT EXISTS idx_stationery_requests_requester
                     ON stationery_requests (school_id, requested_by, requested_for, created_at DESC)
                 """))
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS admission_enquiries (
+                        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                        school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                        enquiry_number VARCHAR(32) NOT NULL UNIQUE,
+                        student_name VARCHAR(200) NOT NULL,
+                        date_of_birth DATE,
+                        grade_applying_for VARCHAR(100) NOT NULL,
+                        current_school VARCHAR(200),
+                        guardian_name VARCHAR(200) NOT NULL,
+                        relationship VARCHAR(30) NOT NULL DEFAULT 'Guardian'
+                            CHECK (relationship IN ('Father', 'Mother', 'Guardian', 'Other')),
+                        phone VARCHAR(30) NOT NULL,
+                        email VARCHAR(320),
+                        discussion_date DATE,
+                        discussion_time TIME,
+                        discussion_notes TEXT NOT NULL DEFAULT '',
+                        status VARCHAR(30) NOT NULL DEFAULT 'NEW'
+                            CHECK (status IN ('NEW', 'DISCUSSION', 'ADMISSION_CONFIRMED', 'NOT_PROCEEDING')),
+                        created_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        confirmed_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                        confirmed_at TIMESTAMPTZ,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS idx_admission_enquiries_school_status
+                    ON admission_enquiries (school_id, status, created_at DESC)
+                """))
                 concern_dependencies_exist = connection.execute(text("""
                     SELECT to_regclass('parents') IS NOT NULL
                        AND to_regclass('students') IS NOT NULL

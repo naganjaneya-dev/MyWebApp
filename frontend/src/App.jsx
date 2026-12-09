@@ -11,6 +11,7 @@ const Announcements = lazy(() => import('./pages/Announcements'));
 const CircularsSchedules = lazy(() => import('./pages/CircularsSchedules'));
 const Stationery = lazy(() => import('./pages/Stationery'));
 const Students = lazy(() => import('./pages/Students'));
+const NewAdmission = lazy(() => import('./pages/NewAdmission'));
 const Teachers = lazy(() => import('./pages/Teachers'));
 const FeePayment = lazy(() => import('./pages/FeePayment'));
 const EmployeeSalaries = lazy(() => import('./pages/EmployeeSalaries'));
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="/circulars-schedules" element={<CircularsSchedules />} />
             <Route path="/stationery" element={<Stationery />} />
             <Route path="/students" element={<Students />} />
+            <Route path="/new-admission" element={<NewAdmission />} />
             <Route path="/teachers" element={<Teachers />} />
             <Route path="/staff-accounts" element={<StaffAccounts />} />
             <Route path="/user-accounts" element={<UserAccounts />} />
