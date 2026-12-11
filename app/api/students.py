@@ -193,6 +193,75 @@ def _section_for_grade(db: Session, school_id, academic_year_id, grade: str):
     return section_id
 
 
+def _resequence_section_roll_numbers(db: Session, school_id, academic_year_id, section_id):
+    db.execute(text("""
+        SELECT id FROM sections
+        WHERE id = :section_id AND school_id = :school_id
+        FOR UPDATE
+    """), {"section_id": section_id, "school_id": school_id}).scalar_one_or_none()
+    db.execute(text("""
+        UPDATE student_enrollments
+        SET roll_number = NULL
+        WHERE school_id = :school_id
+          AND academic_year_id = :academic_year_id
+          AND section_id = :section_id
+    """), {
+        "school_id": school_id,
+        "academic_year_id": academic_year_id,
+        "section_id": section_id,
+    })
+    db.execute(text("""
+        WITH ordered_students AS (
+            SELECT se.id,
+                   row_number() OVER (
+                       ORDER BY lower(concat_ws(' ', s.first_name, s.middle_name, s.last_name)), s.id
+                   )::text AS assigned_roll_number
+            FROM student_enrollments se
+            JOIN students s ON s.id = se.student_id AND s.school_id = se.school_id
+            WHERE se.school_id = :school_id
+              AND se.academic_year_id = :academic_year_id
+              AND se.section_id = :section_id
+              AND se.status = 'ACTIVE'
+              AND s.status = 'ACTIVE'
+        )
+        UPDATE student_enrollments se
+        SET roll_number = ordered_students.assigned_roll_number
+        FROM ordered_students
+        WHERE se.id = ordered_students.id
+    """), {
+        "school_id": school_id,
+        "academic_year_id": academic_year_id,
+        "section_id": section_id,
+    })
+
+
+def _resequence_current_sections_if_needed(db: Session, school_id) -> bool:
+    sections_to_resequence = db.execute(text("""
+        SELECT DISTINCT academic_year_id, section_id
+        FROM (
+            SELECT se.academic_year_id,
+                   se.section_id,
+                   se.roll_number,
+                   row_number() OVER (
+                       PARTITION BY se.academic_year_id, se.section_id
+                       ORDER BY lower(concat_ws(' ', s.first_name, s.middle_name, s.last_name)), s.id
+                   )::text AS expected_roll_number
+            FROM student_enrollments se
+            JOIN students s ON s.id = se.student_id AND s.school_id = se.school_id
+            WHERE se.school_id = :school_id
+              AND se.status = 'ACTIVE'
+              AND s.status = 'ACTIVE'
+        ) ranked_students
+        WHERE ranked_students.roll_number IS DISTINCT FROM ranked_students.expected_roll_number
+    """), {
+        "school_id": school_id,
+    }).all()
+
+    for academic_year_id, section_id in sections_to_resequence:
+        _resequence_section_roll_numbers(db, school_id, academic_year_id, section_id)
+    return bool(sections_to_resequence)
+
+
 def _student_select(where_clause: str) -> str:
     return f"""
         SELECT
@@ -221,6 +290,7 @@ def _student_select(where_clause: str) -> str:
             s.medium_of_study,
             s.blood_group,
             s.student_identifier AS student_id,
+            enrollment.roll_number,
             s.pen_id,
             s.appar_id,
             s.student_aadhaar,
@@ -234,7 +304,7 @@ def _student_select(where_clause: str) -> str:
             s.admission_date
         FROM students s
         LEFT JOIN LATERAL (
-            SELECT se.section_id
+            SELECT se.section_id, se.roll_number
             FROM student_enrollments se
             WHERE se.student_id = s.id AND se.school_id = s.school_id
             ORDER BY (
@@ -269,6 +339,8 @@ def list_students(
 ):
     school_id = _school_id_for_user(db, current_user)
     require_directory_permission(db, current_user, school_id, "students", "view")
+    if _resequence_current_sections_if_needed(db, school_id):
+        db.commit()
     rows = db.execute(text(_student_select("""
         WHERE s.school_id = :school_id
         ORDER BY s.created_at DESC, s.first_name, s.last_name
@@ -437,6 +509,7 @@ def _create_student_record(
             "section_id": section_id,
             "enrollment_date": today,
         })
+        _resequence_section_roll_numbers(db, school_id, academic_year_id, section_id)
         row = db.execute(text(_student_select("""
             WHERE s.id = :student_id AND s.school_id = :school_id
         """)), {"student_id": student_id, "school_id": school_id}).mappings().one()
@@ -716,8 +789,8 @@ def update_student(
 
         academic_year_id = _current_academic_year(db, school_id, today)
         section_id = _section_for_grade(db, school_id, academic_year_id, payload.grade)
-        enrollment_id = db.execute(text("""
-            SELECT id FROM student_enrollments
+        existing_enrollment = db.execute(text("""
+            SELECT id, section_id FROM student_enrollments
             WHERE school_id = :school_id
               AND student_id = :student_id
               AND academic_year_id = :academic_year_id
@@ -726,7 +799,8 @@ def update_student(
             "school_id": school_id,
             "student_id": student_id,
             "academic_year_id": academic_year_id,
-        }).scalar_one_or_none()
+        }).mappings().one_or_none()
+        enrollment_id = existing_enrollment["id"] if existing_enrollment else None
         if enrollment_id is None:
             db.execute(text("""
                 INSERT INTO student_enrollments (
@@ -753,6 +827,11 @@ def update_student(
                 "enrollment_id": enrollment_id,
                 "school_id": school_id,
             })
+        if existing_enrollment and existing_enrollment["section_id"] != section_id:
+            _resequence_section_roll_numbers(
+                db, school_id, academic_year_id, existing_enrollment["section_id"]
+            )
+        _resequence_section_roll_numbers(db, school_id, academic_year_id, section_id)
 
         parent_contact = payload.father_contact or payload.mother_contact or payload.parent_phone
         if payload.parent_name:

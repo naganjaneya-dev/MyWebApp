@@ -661,7 +661,7 @@ def get_personal_dashboard(
             sections = [dict(row) for row in db.execute(text("""
                 SELECT sec.id, c.name AS class_name, sec.name AS section_name,
                        COUNT(DISTINCT se.student_id) FILTER (WHERE se.status = 'ACTIVE') AS students,
-                       COUNT(DISTINCT a.student_id) AS attendance_marked
+                       COUNT(DISTINCT a.student_id) FILTER (WHERE se.status = 'ACTIVE') AS attendance_marked
                 FROM sections sec
                 JOIN classes c ON c.school_id = sec.school_id AND c.id = sec.class_id
                 LEFT JOIN student_enrollments se
@@ -683,7 +683,8 @@ def get_personal_dashboard(
                 ORDER BY c.display_order NULLS LAST, c.name, sec.name
             """), {"school_id": school_id, "year_id": year_id, "teacher_id": teacher_id}).mappings().all()]
             schedule = [dict(row) for row in db.execute(text("""
-                SELECT te.day_of_week, te.start_time::text AS start_time, te.end_time::text AS end_time,
+                SELECT te.day_of_week, sec.id::text AS section_id,
+                       te.start_time::text AS start_time, te.end_time::text AS end_time,
                        te.room_number, c.name AS class_name, sec.name AS section_name,
                        sub.name AS subject_name
                 FROM timetable_entries te

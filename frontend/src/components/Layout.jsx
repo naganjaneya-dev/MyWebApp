@@ -9,6 +9,7 @@ import {
   Calendar,
   CheckCircle2,
   Bell,
+  MessageCircle,
   FileText,
   Receipt,
   ShieldCheck,
@@ -16,13 +17,18 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronDown
+  ChevronDown,
+  Lock,
+  Eye,
+  EyeOff
 } from './Icons';
 import { currencyOptions, getCurrencyLabel, setCurrencyCode, useCurrency } from '../utils/currency';
 import { formatDisplayName, formatPrincipalAccountName } from '../utils/displayName';
+import { getPasswordStrength } from '../utils/passwordStrength';
 import { canManageAccountPages, isAdministratorRole, isBackOfficeRole, isFrontOfficeRole, isManagementAccount, normalizeRole } from '../utils/roles';
 import useDirectoryPermissions from '../hooks/useDirectoryPermissions';
 import APIClient from '../api/client';
+import PasswordStrengthMeter from './PasswordStrengthMeter';
 
 const formatNotificationTime = (value) => {
   const date = new Date(value);
@@ -62,6 +68,12 @@ export default function Layout() {
     : roleName || 'School User';
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeSearchResult, setActiveSearchResult] = useState(0);
@@ -86,6 +98,7 @@ export default function Layout() {
     { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
     { name: 'Stationary', href: '/stationery', icon: Receipt },
     { name: 'Announcements', href: '/announcements', icon: Bell },
+    { name: 'Messages', href: '/messages', icon: MessageCircle },
     { name: 'Marks', href: '/marks', icon: BookOpen },
     { name: 'Academics', href: '/academics', icon: BookOpen },
   ];
@@ -107,6 +120,7 @@ export default function Layout() {
     { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
     { name: 'Stationary', href: '/stationery', icon: Receipt },
     { name: 'Permissions', href: '/permissions', icon: ShieldCheck },
+    { name: 'Messages', href: '/messages', icon: MessageCircle },
   ];
   const parentNavigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -135,6 +149,7 @@ export default function Layout() {
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Staff Payroll Details', href: '/staff-payroll', icon: Receipt },
     { name: 'School Capacity Plan', href: '/school-capacity', icon: BookOpen },
+    { name: 'School Operations Cost', href: '/school-operations-cost', icon: Receipt },
     { name: 'User Accounts', href: '/user-accounts', icon: Users },
     { name: 'Circulars & Schedules', href: '/circulars-schedules', icon: Calendar },
     { name: 'Announcements', href: '/announcements', icon: Bell },
@@ -154,11 +169,13 @@ export default function Layout() {
     '/dashboard': 'Dashboard',
     '/staff-payroll': 'Staff Payroll Details',
     '/school-capacity': 'School Capacity Plan',
+    '/school-operations-cost': 'School Operations Cost',
     '/calendar': 'Schedule',
     '/circulars-schedules': 'Circulars & Schedules',
     '/stationery': 'Stationary',
     '/new-admission': 'New Admission',
     '/announcements': 'Announcements',
+    '/messages': 'Messages',
     '/students': 'Students',
     '/teachers': 'Staff',
     '/staff-accounts': 'Staff Accounts',
@@ -191,6 +208,59 @@ export default function Layout() {
     localStorage.removeItem('user_email');
     localStorage.removeItem('post_login_path');
     navigate('/login');
+  };
+
+  const closePasswordDialog = () => {
+    if (passwordSaving) return;
+    setChangePasswordOpen(false);
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPasswordError('');
+    setPasswordSaved(false);
+    setShowNewPassword(false);
+  };
+
+  const openPasswordDialog = () => {
+    setProfileMenuOpen(false);
+    setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    setPasswordError('');
+    setPasswordSaved(false);
+    setShowNewPassword(false);
+    setChangePasswordOpen(true);
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('The new passwords do not match.');
+      return;
+    }
+    if (!getPasswordStrength(passwordForm.newPassword).isStrong) {
+      setPasswordError('Use at least 8 characters with at least one number and at least one special character.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const { data } = await APIClient.post('/auth/change-password', {
+        current_password: passwordForm.currentPassword,
+        new_password: passwordForm.newPassword,
+      });
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('refresh_token', data.refresh_token);
+      localStorage.setItem('role', normalizeRole(data.role));
+      localStorage.setItem('account_role', data.account_role || localStorage.getItem('account_role') || '');
+      localStorage.setItem('user_name', formatDisplayName(data.name));
+      localStorage.setItem('user_email', data.email || '');
+      localStorage.setItem('must_change_password', 'false');
+      setPasswordSaved(true);
+      setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (requestError) {
+      const detail = requestError.response?.data?.detail;
+      setPasswordError(typeof detail === 'string' ? detail : 'Unable to change your password. Please try again.');
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   const unreadNotificationCount = notifications.filter((notification) => notification.unread).length;
@@ -302,6 +372,13 @@ export default function Layout() {
       icon: Bell,
       keywords: ['announcement', 'announcements', 'notice', 'notices', 'news'],
     },
+    {
+      name: 'Messages',
+      description: 'Send SMS or WhatsApp updates to opted-in family contacts',
+      href: '/messages',
+      icon: MessageCircle,
+      keywords: ['messages', 'sms', 'whatsapp', 'text', 'family', 'guardians'],
+    },
   ];
 
   const normalizedSearchTerm = searchTerm.trim().toLowerCase();
@@ -309,6 +386,7 @@ export default function Layout() {
     { name: 'Dashboard', description: 'Open the school overview', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'school', 'overview'] },
     { name: 'Staff Payroll Details', description: 'Edit staff costs and monthly payroll estimates', href: '/staff-payroll', icon: Receipt, keywords: ['staff', 'payroll', 'salary', 'cost', 'estimate', 'budget'] },
     { name: 'School Capacity Plan', description: 'Plan classrooms, enrollment, sections, and teaching capacity', href: '/school-capacity', icon: BookOpen, keywords: ['capacity', 'classroom', 'rooms', 'seats', 'sections', 'enrollment', 'teachers', 'school plan'] },
+    { name: 'School Operations Cost', description: 'Estimate monthly running costs, break-even fees, and annual budget', href: '/school-operations-cost', icon: Receipt, keywords: ['operations', 'cost', 'budget', 'break-even', 'fee', 'payroll', 'expenses'] },
     ...searchTargets.filter((target) => ['/user-accounts', '/circulars-schedules', '/announcements'].includes(target.href)),
   ] : isAdmin ? (isManagement ? searchTargets : searchTargets.filter((target) => !managementOnlyPaths.includes(target.href))) : isFrontOffice ? [
     { name: 'New Admission', description: 'Record enquiries, print meeting handouts, and share required documents', href: '/new-admission', icon: Users, keywords: ['new admission', 'enquiry', 'enrollment', 'documents'] },
@@ -316,6 +394,7 @@ export default function Layout() {
     { name: 'Staff', description: 'View the staff directory and add staff', href: '/teachers', icon: UserCheck, keywords: ['teacher', 'teachers', 'faculty', 'staff', 'specialty'] },
     { name: 'Teacher Attendance', description: 'Mark and review daily teacher attendance', href: '/attendance', icon: CheckCircle2, keywords: ['teacher', 'attendance', 'present', 'absent', 'late', 'daily'] },
     { name: 'Circulars & Schedules', description: 'Publish circulars and schedules or process management desk requests', href: '/circulars-schedules', icon: Calendar, keywords: ['circular', 'schedule', 'desk request', 'notice'] },
+    { name: 'Messages', description: 'Send SMS or WhatsApp updates to opted-in family contacts', href: '/messages', icon: MessageCircle, keywords: ['messages', 'sms', 'whatsapp', 'text', 'family', 'guardians'] },
     { name: 'Stationary', description: 'Review stationery requests, send them for approval, and record purchases', href: '/stationery', icon: Receipt, keywords: ['stationary', 'stationery', 'supplies', 'purchase', 'approval', 'bill'] },
   ] : canManageFees ? [
     { name: 'Dashboard', description: 'Open the finance workspace', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home', 'finance'] },
@@ -451,13 +530,13 @@ export default function Layout() {
   if (localStorage.getItem('must_change_password') === 'true') {
     return <Navigate to="/change-password" replace />;
   }
-  if (isCorrespondent && !['/dashboard', '/staff-payroll', '/school-capacity', '/user-accounts', '/circulars-schedules', '/announcements'].includes(location.pathname)) {
+  if (isCorrespondent && !['/dashboard', '/staff-payroll', '/school-capacity', '/school-operations-cost', '/user-accounts', '/circulars-schedules', '/announcements'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (['/staff-payroll', '/school-capacity'].includes(location.pathname) && !isCorrespondent) {
+  if (['/staff-payroll', '/school-capacity', '/school-operations-cost'].includes(location.pathname) && !isCorrespondent) {
     return <Navigate to="/dashboard" replace />;
   }
-  if (isFrontOffice && !['/dashboard', '/students', '/new-admission', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules', '/stationery'].includes(location.pathname)) {
+  if (isFrontOffice && !['/dashboard', '/students', '/new-admission', '/teachers', '/attendance', '/permissions', '/non-teaching-staff', '/parent-concerns', '/circulars-schedules', '/stationery', '/messages'].includes(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
   if (location.pathname === '/new-admission' && !isFrontOffice) {
@@ -802,6 +881,12 @@ export default function Layout() {
                   >
                     Dashboard Profile
                   </button>
+                  <button
+                    onClick={openPasswordDialog}
+                    className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    Change Password
+                  </button>
                   {canManageFees && <button
                     onClick={() => { setProfileMenuOpen(false); navigate('/fees'); }}
                     className="w-full text-left px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
@@ -826,6 +911,107 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      {changePasswordOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4"
+          role="presentation"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) closePasswordDialog(); }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-password-title"
+            className="auth-card my-auto w-full max-w-lg rounded-2xl border border-indigo-100 p-6 shadow-2xl shadow-indigo-950/20 sm:p-8"
+          >
+            <div className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-100 text-indigo-600">
+                  <Lock className="h-5 w-5" />
+                </div>
+                <h2 id="change-password-title" className="text-xl font-bold text-slate-900">Change Password</h2>
+                <p className="mt-1 text-sm text-slate-500">Enter your current password and choose a new one.</p>
+              </div>
+              <button
+                type="button"
+                onClick={closePasswordDialog}
+                aria-label="Close change password dialog"
+                className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {passwordSaved ? (
+              <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                <p className="font-semibold">Password changed successfully.</p>
+                <p className="mt-1">Your new password will be used the next time you sign in.</p>
+                <button type="button" onClick={closePasswordDialog} className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white transition hover:bg-indigo-700">Done</button>
+              </div>
+            ) : (
+              <form onSubmit={handlePasswordChange} className="space-y-4">
+                {passwordError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{passwordError}</div>}
+                <label className="block text-sm font-medium text-slate-700">
+                  Current password
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={passwordForm.currentPassword}
+                    onChange={(event) => setPasswordForm((form) => ({ ...form, currentPassword: event.target.value }))}
+                    required
+                    maxLength={128}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                  />
+                </label>
+                <div className="block text-sm font-medium text-slate-700">
+                  <label htmlFor="profile-new-password">New password</label>
+                  <span className="relative mt-1.5 block">
+                    <input
+                      id="profile-new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={passwordForm.newPassword}
+                      onChange={(event) => setPasswordForm((form) => ({ ...form, newPassword: event.target.value }))}
+                      required
+                      minLength={8}
+                      maxLength={128}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-12 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((visible) => !visible)}
+                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                      aria-pressed={showNewPassword}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition hover:text-indigo-600 focus:outline-none focus:text-indigo-600"
+                    >
+                      {showNewPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    </button>
+                  </span>
+                  <PasswordStrengthMeter password={passwordForm.newPassword} />
+                </div>
+                <label className="block text-sm font-medium text-slate-700">
+                  Confirm new password
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={passwordForm.confirmPassword}
+                    onChange={(event) => setPasswordForm((form) => ({ ...form, confirmPassword: event.target.value }))}
+                    required
+                    minLength={8}
+                    maxLength={128}
+                    className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+                  />
+                </label>
+                <div className="flex justify-end gap-3 pt-2">
+                  <button type="button" onClick={closePasswordDialog} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">Cancel</button>
+                  <button type="submit" disabled={passwordSaving} className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70">
+                    {passwordSaving ? 'Saving…' : 'Update password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

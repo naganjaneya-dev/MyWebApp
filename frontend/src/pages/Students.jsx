@@ -240,15 +240,15 @@ export default function Students() {
     setFormError('');
 
     try {
-      const { data } = await APIClient.post('/students', {
+      await APIClient.post('/students', {
         ...newStudent,
         date_of_birth: newStudent.date_of_birth || null,
         gender: newStudent.gender || null,
         parent_email: newStudent.parent_email.trim(),
       });
-      setStudents((current) => [data, ...current]);
       setIsAddModalOpen(false);
       setNewStudent(blankStudent);
+      await loadStudents();
     } catch (error) {
       setFormError(getApiError(error, 'The student could not be saved. Please try again.'));
     } finally {
@@ -334,7 +334,7 @@ export default function Students() {
     setIsUpdating(true);
     setEditError('');
     try {
-      const { data } = await APIClient.put(`/students/${editingStudent.id}`, {
+      await APIClient.put(`/students/${editingStudent.id}`, {
         ...editStudent,
         email: editStudent.email.trim() || null,
         phone: editStudent.phone.trim() || null,
@@ -364,10 +364,10 @@ export default function Students() {
         father_contact: editStudent.father_contact.trim() || null,
         mother_contact: editStudent.mother_contact.trim() || null,
       });
-      setStudents((current) => current.map((student) => (student.id === data.id ? data : student)));
       setIsEditModalOpen(false);
       setEditingStudent(null);
       setEditStudent(null);
+      await loadStudents();
     } catch (error) {
       setEditError(getApiError(error, 'The student could not be updated. Please try again.'));
     } finally {
@@ -492,6 +492,7 @@ export default function Students() {
                   </div>
 
                   <div className="my-4 space-y-2.5 text-xs text-slate-600">
+                    <div className="flex items-center space-x-2"><FileText className="h-4 w-4 text-slate-400" /><span>Roll Number: <strong className="text-slate-800">{student.roll_number || 'Not assigned'}</strong></span></div>
                     <div className="flex items-center space-x-2"><FileText className="h-4 w-4 text-slate-400" /><span>Student ID: <strong className="text-slate-800">{student.student_id || 'Not assigned'}</strong></span></div>
                     <div className="flex items-center space-x-2"><Mail className="h-4 w-4 text-slate-400" /><span>{student.email ?? 'No email recorded'}</span></div>
                     <div className="flex items-center space-x-2"><Phone className="h-4 w-4 text-slate-400" /><span>{student.phone ?? 'No phone recorded'}</span></div>
@@ -551,6 +552,7 @@ export default function Students() {
                   return updatedStudent;
                 });
               }} className={inputClasses} disabled={!configuredGrades.length}><option value="" disabled>{configuredGrades.length ? 'Select a configured class and section' : 'No class sections are configured'}</option>{configuredGrades.map((grade) => <option key={grade} value={grade}>{grade}</option>)}</select></FormField>
+              <p className="-mt-2 text-xs text-slate-500">Roll Number is assigned automatically within the selected grade and section, in alphabetical order by student name.</p>
               {classSectionsError ? <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"><span>{classSectionsError}</span><button type="button" onClick={loadStudents} className="shrink-0 font-semibold underline underline-offset-2">Retry</button></div> : !configuredGrades.length && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Ask an administrator to configure class sections before enrolling students.</p>}
               {newStudent.grade && !isLkgGrade(newStudent.grade) && (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -716,6 +718,7 @@ export default function Students() {
               <button type="button" onClick={() => setSelectedStudent(null)} aria-label="Close student profile" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
             <div className="space-y-4 rounded-2xl border border-slate-100 bg-slate-50 p-4 text-sm text-slate-600">
+              <ProfileRow label="Roll Number" value={selectedStudent.roll_number || 'Not assigned'} />
               <ProfileRow label="Student ID" value={selectedStudent.student_id || 'Not assigned'} />
               <ProfileRow label="Admission No." value={selectedStudent.admission_number} />
               <ProfileRow label="Email" value={selectedStudent.email ?? 'No email recorded'} />

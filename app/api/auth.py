@@ -212,20 +212,28 @@ def change_password(
     db: Session = Depends(get_db),
     current_user: dict = Depends(get_current_user_any_state),
 ):
-    if not current_user.get("must_change_password"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No temporary password change is required.")
-
     user = UserRepository.get_by_email(db, current_user.get("sub", ""))
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account is unavailable. Please sign in again.")
-    if not user.must_change_password:
+    if current_user.get("must_change_password") and not user.must_change_password:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The temporary password has already been changed. Sign in again.")
-    if not verify_password(payload.current_password, user.password_hash) and not phone_password_matches(payload.current_password, user.phone):
+    current_password_matches = verify_password(payload.current_password, user.password_hash)
+    if current_user.get("must_change_password") and user.must_change_password:
+        current_password_matches = current_password_matches or phone_password_matches(payload.current_password, user.phone)
+    if not current_password_matches:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password does not match.")
     if len(payload.new_password.encode("utf-8")) > 72:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="New password must be 72 UTF-8 bytes or fewer.",
+        )
+    if not any("0" <= character <= "9" for character in payload.new_password) or not any(
+        not (character.isascii() and character.isalnum()) and not character.isspace()
+        for character in payload.new_password
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Use at least one number and at least one special character in your new password.",
         )
     if payload.current_password == payload.new_password or (
         user.phone and normalize_mobile(payload.new_password) == normalize_mobile(user.phone)

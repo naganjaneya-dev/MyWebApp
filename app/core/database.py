@@ -190,13 +190,22 @@ def _ensure_initial_password_column():
                         discussion_time TIME,
                         discussion_notes TEXT NOT NULL DEFAULT '',
                         status VARCHAR(30) NOT NULL DEFAULT 'NEW'
-                            CHECK (status IN ('NEW', 'DISCUSSION', 'ADMISSION_CONFIRMED', 'NOT_PROCEEDING')),
+                            CHECK (status IN ('NEW', 'DISCUSSION', 'APPLICATION', 'ADMISSION_CONFIRMED', 'NOT_PROCEEDING')),
                         created_by UUID REFERENCES users (id) ON DELETE SET NULL,
                         confirmed_by UUID REFERENCES users (id) ON DELETE SET NULL,
                         confirmed_at TIMESTAMPTZ,
                         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
                     )
+                """))
+                connection.execute(text("""
+                    ALTER TABLE admission_enquiries
+                    DROP CONSTRAINT IF EXISTS admission_enquiries_status_check
+                """))
+                connection.execute(text("""
+                    ALTER TABLE admission_enquiries
+                    ADD CONSTRAINT admission_enquiries_status_check
+                    CHECK (status IN ('NEW', 'DISCUSSION', 'APPLICATION', 'ADMISSION_CONFIRMED', 'NOT_PROCEEDING'))
                 """))
                 connection.execute(text("""
                     CREATE INDEX IF NOT EXISTS idx_admission_enquiries_school_status
@@ -499,6 +508,20 @@ def _ensure_initial_password_column():
                         ALTER TABLE attendance
                         ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                     """))
+                    connection.execute(text("""
+                        ALTER TABLE attendance
+                        ADD COLUMN IF NOT EXISTS late_marked_at TIMESTAMPTZ
+                    """))
+                    connection.execute(text("""
+                        UPDATE attendance
+                        SET late_marked_at = created_at
+                        WHERE status = 'LATE' AND late_marked_at IS NULL
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_attendance_late_marked_at
+                        ON attendance (late_marked_at)
+                        WHERE status = 'LATE'
+                    """))
                 if leave_dependencies_exist:
                     connection.execute(text("""
                         CREATE TABLE IF NOT EXISTS student_leave_requests (
@@ -602,6 +625,64 @@ def _ensure_initial_password_column():
                             CREATE INDEX IF NOT EXISTS idx_student_marks_exam_subject
                             ON student_marks (school_id, exam_subject_id, student_id)
                         """))
+                messaging_dependencies_exist = connection.execute(text("""
+                    SELECT to_regclass('schools') IS NOT NULL
+                       AND to_regclass('users') IS NOT NULL
+                       AND to_regclass('students') IS NOT NULL
+                """)).scalar_one()
+                if messaging_dependencies_exist:
+                    connection.execute(text("""
+                        CREATE TABLE IF NOT EXISTS communication_campaigns (
+                            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                            school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                            channel VARCHAR(12) NOT NULL
+                                CHECK (channel IN ('SMS', 'WHATSAPP')),
+                            target_grade VARCHAR(100),
+                            body TEXT NOT NULL,
+                            status VARCHAR(20) NOT NULL DEFAULT 'PROCESSING'
+                                CHECK (status IN ('PROCESSING', 'SENT', 'PARTIAL', 'FAILED')),
+                            recipient_count INTEGER NOT NULL DEFAULT 0
+                                CHECK (recipient_count >= 0),
+                            accepted_count INTEGER NOT NULL DEFAULT 0
+                                CHECK (accepted_count >= 0),
+                            failed_count INTEGER NOT NULL DEFAULT 0
+                                CHECK (failed_count >= 0),
+                            invalid_count INTEGER NOT NULL DEFAULT 0
+                                CHECK (invalid_count >= 0),
+                            created_by UUID REFERENCES users (id) ON DELETE SET NULL,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                        )
+                    """))
+                    connection.execute(text("""
+                        CREATE TABLE IF NOT EXISTS communication_message_recipients (
+                            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                            school_id UUID NOT NULL REFERENCES schools (id) ON DELETE CASCADE,
+                            campaign_id UUID NOT NULL REFERENCES communication_campaigns (id) ON DELETE CASCADE,
+                            recipient_name VARCHAR(200) NOT NULL,
+                            student_name VARCHAR(200) NOT NULL,
+                            grade VARCHAR(100) NOT NULL,
+                            phone VARCHAR(20) NOT NULL,
+                            status VARCHAR(20) NOT NULL DEFAULT 'QUEUED'
+                                CHECK (status IN ('QUEUED', 'SENT', 'FAILED')),
+                            provider_message_id VARCHAR(100),
+                            provider_status VARCHAR(40),
+                            error_message TEXT,
+                            sent_at TIMESTAMPTZ,
+                            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                            CONSTRAINT communication_recipient_one_per_number
+                                UNIQUE (campaign_id, phone)
+                        )
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_communication_campaign_school_date
+                        ON communication_campaigns (school_id, created_at DESC)
+                    """))
+                    connection.execute(text("""
+                        CREATE INDEX IF NOT EXISTS idx_communication_recipient_campaign_status
+                        ON communication_message_recipients (campaign_id, status)
+                    """))
         _auth_schema_ready = True
 
 def get_db():

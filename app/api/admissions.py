@@ -69,8 +69,8 @@ def list_admission_enquiries(
         LEFT JOIN users confirmer ON confirmer.id = enquiry.confirmed_by
         WHERE enquiry.school_id = :school_id
         ORDER BY CASE enquiry.status
-            WHEN 'NEW' THEN 0 WHEN 'DISCUSSION' THEN 1
-            WHEN 'ADMISSION_CONFIRMED' THEN 2 ELSE 3 END,
+            WHEN 'NEW' THEN 0 WHEN 'DISCUSSION' THEN 1 WHEN 'APPLICATION' THEN 2
+            WHEN 'ADMISSION_CONFIRMED' THEN 3 ELSE 4 END,
             enquiry.created_at DESC
         LIMIT 1000
     """), {"school_id": school_id}).mappings().all()

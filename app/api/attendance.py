@@ -7,12 +7,30 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.students import _school_id_for_user
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.dependencies import get_current_user
 from app.schemas.attendance import AttendanceBatchInput, TeacherAttendanceBatchInput
 
 
 router = APIRouter(prefix="/attendance", tags=["Attendance"])
+
+
+def expire_due_late_student_attendance() -> None:
+    """Convert saved student Late records to Absent after 90 minutes."""
+    db = SessionLocal()
+    try:
+        db.execute(text("""
+            UPDATE attendance
+            SET status = 'ABSENT', late_minutes = NULL
+            WHERE status = 'LATE'
+              AND late_marked_at <= now() - INTERVAL '90 minutes'
+        """))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 def _role(current_user: dict) -> str:
@@ -287,18 +305,46 @@ def get_section_attendance(
     school_id, section = _managed_section(db, current_user, section_id)
     students = [dict(row) for row in db.execute(text("""
         SELECT s.id AS student_id, s.admission_number,
+               s.student_identifier AS student_code,
                concat_ws(' ', s.first_name, s.middle_name, s.last_name) AS name,
                se.roll_number, a.status, a.late_minutes, a.remarks,
-               a.created_at AS attendance_time
+               a.created_at AS attendance_time, a.late_marked_at,
+               COALESCE(permission.approved_permissions, '[]'::json) AS approved_permissions,
+               COALESCE(permission.approved_permission_minutes, 0) AS approved_permission_minutes
         FROM student_enrollments se
         JOIN students s ON s.school_id = se.school_id AND s.id = se.student_id
         LEFT JOIN attendance a
           ON a.school_id = se.school_id AND a.student_id = se.student_id
          AND a.attendance_date = :attendance_date
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(
+                       json_agg(json_build_object(
+                           'request_type', tr.request_type,
+                           'duration_minutes', tr.duration_minutes,
+                           'reason', tr.reason,
+                           'review_note', tr.review_note,
+                           'approved_by', NULLIF(concat_ws(' ', reviewer.first_name, reviewer.last_name), ''),
+                           'reviewed_at', tr.reviewed_at
+                       ) ORDER BY tr.reviewed_at, tr.created_at),
+                       '[]'::json
+                   ) AS approved_permissions,
+                   COALESCE(SUM(tr.duration_minutes), 0) AS approved_permission_minutes
+            FROM attendance_timing_requests tr
+            LEFT JOIN users reviewer ON reviewer.id = tr.reviewed_by
+            WHERE tr.school_id = se.school_id
+              AND tr.student_id = s.id
+              AND tr.section_id = se.section_id
+              AND tr.request_date = :attendance_date
+              AND tr.status = 'APPROVED'
+        ) permission ON TRUE
         WHERE se.school_id = :school_id AND se.section_id = :section_id
           AND se.academic_year_id = :year_id AND se.status = 'ACTIVE'
           AND s.status = 'ACTIVE'
-        ORDER BY se.roll_number NULLS LAST, s.first_name, s.last_name
+        ORDER BY CASE
+                     WHEN se.roll_number ~ '^[0-9]+$' THEN se.roll_number::numeric
+                     ELSE NULL
+                 END NULLS LAST,
+                 s.first_name, s.last_name
     """), {
         "school_id": school_id,
         "section_id": section_id,
@@ -306,6 +352,53 @@ def get_section_attendance(
         "attendance_date": selected_date,
     }).mappings().all()]
     return {"section": section, "attendance_date": selected_date, "students": students}
+
+
+@router.delete("/sections/{section_id}/students/{student_id}")
+def clear_student_attendance(
+    section_id: UUID,
+    student_id: UUID,
+    attendance_date: date,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    if attendance_date > date.today():
+        raise HTTPException(status_code=422, detail="Attendance cannot be cleared for a future date.")
+    school_id, section = _managed_section(db, current_user, section_id)
+    is_enrolled = db.execute(text("""
+        SELECT 1 FROM student_enrollments
+        WHERE school_id = :school_id AND student_id = :student_id
+          AND section_id = :section_id AND academic_year_id = :year_id
+          AND status = 'ACTIVE'
+    """), {
+        "school_id": school_id,
+        "student_id": student_id,
+        "section_id": section_id,
+        "year_id": section["academic_year_id"],
+    }).scalar_one_or_none()
+    if is_enrolled is None:
+        raise HTTPException(status_code=422, detail="The student is not actively enrolled in this section.")
+
+    try:
+        result = db.execute(text("""
+            DELETE FROM attendance
+            WHERE school_id = :school_id AND student_id = :student_id
+              AND attendance_date = :attendance_date
+        """), {
+            "school_id": school_id,
+            "student_id": student_id,
+            "attendance_date": attendance_date,
+        })
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    return {
+        "message": "Attendance mark cleared.",
+        "attendance_date": attendance_date,
+        "cleared": result.rowcount > 0,
+    }
 
 
 @router.post("/sections/{section_id}")
@@ -342,10 +435,12 @@ def save_section_attendance(
             db.execute(text("""
                 INSERT INTO attendance (
                     school_id, student_id, academic_year_id, section_id,
-                    attendance_date, status, late_minutes, remarks, marked_by
+                    attendance_date, status, late_minutes, late_marked_at, remarks, marked_by
                 ) VALUES (
                     :school_id, :student_id, :year_id, :section_id,
-                    :attendance_date, :status, :late_minutes, :remarks, :marked_by
+                    :attendance_date, :status, :late_minutes,
+                    CASE WHEN :status = 'LATE' THEN now() ELSE NULL END,
+                    :remarks, :marked_by
                 )
                 ON CONFLICT (student_id, attendance_date)
                 DO UPDATE SET
@@ -353,6 +448,11 @@ def save_section_attendance(
                     section_id = EXCLUDED.section_id,
                     status = EXCLUDED.status,
                     late_minutes = EXCLUDED.late_minutes,
+                    late_marked_at = CASE
+                        WHEN EXCLUDED.status <> 'LATE' THEN NULL
+                        WHEN attendance.status = 'LATE' THEN COALESCE(attendance.late_marked_at, now())
+                        ELSE now()
+                    END,
                     remarks = EXCLUDED.remarks,
                     marked_by = EXCLUDED.marked_by
             """), {

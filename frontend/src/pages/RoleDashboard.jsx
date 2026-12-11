@@ -31,6 +31,10 @@ const formatDate = (value) => {
 };
 
 const formatTime = (value) => String(value ?? '').slice(0, 5) || 'Time not set';
+const minutesFromTime = (value) => {
+  const [hours, minutes] = String(value ?? '').slice(0, 5).split(':').map(Number);
+  return Number.isFinite(hours) && Number.isFinite(minutes) ? hours * 60 + minutes : null;
+};
 
 const displayMetric = (metric, formatCurrency) => {
   if (metric.value === null || metric.value === undefined || metric.value === '') return 'No records';
@@ -106,6 +110,29 @@ export default function RoleDashboard() {
   const metrics = dashboard?.metrics ?? [];
   const displayName = formatDisplayName(dashboard?.display_name || localStorage.getItem('user_name') || role);
   const schedule = dashboard?.schedule ?? [];
+  const teacherTodaySchedule = schedule
+    .filter((item) => String(item.day_of_week) === currentWeekday())
+    .sort((left, right) => String(left.start_time ?? '').localeCompare(String(right.start_time ?? '')));
+  const teacherSectionsById = new Map((dashboard?.sections ?? []).map((section) => [String(section.id), section]));
+  const now = new Date();
+  const minutesNow = now.getHours() * 60 + now.getMinutes();
+  const scheduleAttendanceState = (item) => {
+    const section = teacherSectionsById.get(String(item.section_id));
+    const totalStudents = Number(section?.students) || 0;
+    const markedStudents = Number(section?.attendance_marked) || 0;
+    if (totalStudents > 0 && markedStudents >= totalStudents) {
+      return { label: 'Marked', classes: 'bg-emerald-100 text-emerald-700' };
+    }
+    const start = minutesFromTime(item.start_time);
+    const end = minutesFromTime(item.end_time);
+    if (start !== null && end !== null && minutesNow >= start && minutesNow < end) {
+      return { label: 'Now', classes: 'bg-indigo-100 text-indigo-700' };
+    }
+    if (start !== null && minutesNow < start) {
+      return { label: 'Next', classes: 'bg-slate-200 text-slate-700' };
+    }
+    return { label: 'Mark attendance', classes: 'bg-amber-100 text-amber-800' };
+  };
   const exams = dashboard?.upcoming_exams ?? [];
   const attendance = dashboard?.attendance ?? [];
   const children = dashboard?.children ?? [];
@@ -269,21 +296,24 @@ export default function RoleDashboard() {
             </Panel>
           )}
           {role === 'teacher' ? (
-            <Panel icon={Calendar} title="Teaching Schedule" subtitle="Upcoming lessons from your assigned timetable">
-              {schedule.length ? (
+            <Panel icon={Calendar} title="Teaching Schedule" subtitle="Today's lessons with time-based attendance states">
+              {teacherTodaySchedule.length ? (
                 <div className="mt-4 divide-y divide-slate-100">
-                  {schedule.map((item, index) => (
-                    <div key={`${item.day_of_week}-${item.start_time}-${item.subject_name}-${index}`} className="flex items-start gap-3 py-4 first:pt-1 last:pb-1">
+                  {teacherTodaySchedule.map((item, index) => (
+                    <Link to={`/attendance?section=${encodeURIComponent(item.section_id)}`} key={`${item.day_of_week}-${item.start_time}-${item.subject_name}-${index}`} className="flex items-start gap-3 rounded-xl py-4 first:pt-1 last:pb-1 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-300">
                       <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600"><Clock className="h-4 w-4" /></div>
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold text-slate-800">{item.subject_name || `${item.class_name} ${item.section_name}`}</p>
                         <p className="mt-1 text-xs text-slate-500">{weekdayNames[Number(item.day_of_week) - 1] || 'Day not set'} · {formatTime(item.start_time)}–{formatTime(item.end_time)}</p>
                       </div>
-                      <p className="shrink-0 text-right text-xs text-slate-500">{`${item.class_name} ${item.section_name}`}</p>
-                    </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-xs text-slate-500">{`${item.class_name} ${item.section_name}`}</p>
+                        <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${scheduleAttendanceState(item).classes}`}>{scheduleAttendanceState(item).label}</span>
+                      </div>
+                    </Link>
                   ))}
                 </div>
-              ) : <EmptyState loading={loading} text="No timetable entries are available yet." />}
+              ) : <EmptyState loading={loading} text="No lessons are scheduled for today." />}
             </Panel>
           ) : (
             <Panel icon={Calendar} title="My Timetable" subtitle="Your lessons for the selected weekday">

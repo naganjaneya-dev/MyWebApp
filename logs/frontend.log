@@ -1,7 +1,25 @@
+[2m10:36:00 am[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m Re-optimizing dependencies because vite config has changed
 
-  VITE v8.3.5  ready in 588 ms
+  [32m[1mVITE[22m v8.3.5[39m  [2mready in [0m[1m877[22m[2m[0m ms[22m
 
-  ➜  Local:   http://localhost:5173/
-  ➜  Network: http://192.168.29.107:5173/  Wi-Fi
-  ➜  Network: http://172.21.192.1:5173/    vEthernet (WSL (Hyp…
-1:56:30 pm [vite] (client) hmr update /src/components/Layout.jsx, /src/index.css
+  [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://192.168.29.107:[1m5173[22m/[39m  [2mWi-Fi[22m
+  [32m➜[39m  [1mNetwork[22m: [36mhttp://172.21.192.1:[1m5173[22m/[39m    [2mvEthernet (WSL (Hyp…[22m
+[2m[32m  ➜[39m[22m[2m  press [22m[1mh + enter[22m[2m to show help[22m
+[2m11:27:32 am[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/index.css[22m
+[2m11:27:33 am[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/index.css[22m
+[2m11:28:08 am[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m
+[2m11:28:21 am[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m
+[2m12:00:04 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/components/Icons.jsx[22m
+[2m12:00:05 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [33mhmr invalidate [39m[2m/src/components/Icons.jsx[22m Could not Fast Refresh (export "MessageCircle" added)
+[2m12:00:05 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/pages/Login.jsx, /src/pages/Dashboard.jsx, /src/components/AcademicAnalyticsDialog.jsx, /src/components/ReportDialog.jsx, /src/pages/FrontOfficeDashboard.jsx, /src/components/MetricDetailsDialog.jsx, /src/pages/RoleDashboard.jsx, /src/pages/BackOfficeDashboard.jsx, /src/pages/LeaveRequests.jsx, /src/pages/Announcements.jsx, /src/pages/Stationery.jsx[22m
+[2m12:00:17 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/index.css[22m
+[2m12:00:22 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/App.jsx, /src/index.css[22m
+[2m12:01:59 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mpage reload [39m[2msrc/pages/Messages.jsx[22m
+[2m12:02:23 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css, /src/components/Icons.jsx[22m
+[2m12:02:23 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [33mhmr invalidate [39m[2m/src/components/Icons.jsx[22m Could not Fast Refresh (export "Send" added)
+[2m12:02:23 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/pages/Login.jsx, /src/pages/Dashboard.jsx, /src/components/AcademicAnalyticsDialog.jsx, /src/components/ReportDialog.jsx, /src/pages/FrontOfficeDashboard.jsx, /src/components/MetricDetailsDialog.jsx, /src/pages/RoleDashboard.jsx, /src/pages/BackOfficeDashboard.jsx, /src/pages/LeaveRequests.jsx, /src/pages/Announcements.jsx, /src/pages/Stationery.jsx[22m
+[2m12:03:56 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m
+[2m12:04:37 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/components/Layout.jsx, /src/index.css[22m
+[2m12:06:22 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m
+[2m12:07:37 pm[22m [36m[1m[vite][22m[39m [90m[2m(client)[22m[39m [32mhmr update [39m[2m/src/index.css[22m

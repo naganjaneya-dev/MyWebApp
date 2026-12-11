@@ -216,6 +216,7 @@ class StudentDirectoryItem(BaseModel):
     admission_number: str
     name: str
     grade: str
+    roll_number: str | None = None
     email: EmailStr | None
     phone: str | None
     parent_name: str

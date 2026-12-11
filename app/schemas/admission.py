@@ -7,7 +7,7 @@ from app.schemas.phone import validate_phone_number
 
 
 AdmissionRelationship = Literal["Father", "Mother", "Guardian", "Other"]
-AdmissionStatus = Literal["NEW", "DISCUSSION", "ADMISSION_CONFIRMED", "NOT_PROCEEDING"]
+AdmissionStatus = Literal["NEW", "DISCUSSION", "APPLICATION", "ADMISSION_CONFIRMED", "NOT_PROCEEDING"]
 
 
 class AdmissionEnquiryCreate(BaseModel):

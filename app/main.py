@@ -25,6 +25,7 @@ from app.api import marks
 from app.api import notifications
 from app.api import circulars_schedules
 from app.api import announcements
+from app.api import messages
 from app.api import stationery
 from app.core.database import SessionLocal, _ensure_initial_password_column
 
@@ -58,22 +59,40 @@ def _run_scheduled_maintenance() -> None:
     _generate_due_marks_notifications()
 
 
+def _expire_due_late_student_attendance() -> None:
+    try:
+        attendance.expire_due_late_student_attendance()
+    except Exception:
+        logger.exception("Could not expire late student attendance records.")
+
+
 async def _scheduled_maintenance_loop() -> None:
     while True:
         await asyncio.sleep(60 * 60)
         _run_scheduled_maintenance()
 
 
+async def _late_attendance_expiry_loop() -> None:
+    while True:
+        await asyncio.sleep(60)
+        _expire_due_late_student_attendance()
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     _run_scheduled_maintenance()
     release_task = asyncio.create_task(_scheduled_maintenance_loop())
+    late_attendance_task = asyncio.create_task(_late_attendance_expiry_loop())
+    _expire_due_late_student_attendance()
     try:
         yield
     finally:
         release_task.cancel()
+        late_attendance_task.cancel()
         with suppress(asyncio.CancelledError):
             await release_task
+        with suppress(asyncio.CancelledError):
+            await late_attendance_task
 
 
 app = FastAPI(title="School Management System", lifespan=lifespan)
@@ -114,6 +133,7 @@ app.include_router(marks.router)
 app.include_router(notifications.router)
 app.include_router(circulars_schedules.router)
 app.include_router(announcements.router)
+app.include_router(messages.router)
 app.include_router(stationery.router)
 
 @app.get("/")

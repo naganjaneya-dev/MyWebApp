@@ -1,2 +1,48 @@
 npm notice run frontend@0.0.0 dev
 npm notice run vite --host 0.0.0.0 --port 5173 --strictPort
+[2m12:00:22 pm[22m [31m[1m[vite][22m[39m [31mInternal server error: Failed to resolve import "./pages/Messages" from "src/App.jsx". Does the file exist?[39m
+  Plugin: [35mvite:import-analysis[39m
+  File: [36mC:/Users/nagan/MyWebApp/frontend/src/App.jsx[39m:12:35
+[33m  17 |  const Announcements = lazy(_c11 = () => import("./pages/Announcements"));
+  18 |  _c12 = Announcements;
+  19 |  const Messages = lazy(_c13 = () => import("./pages/Messages"));
+     |                                            ^
+  20 |  _c14 = Messages;
+  21 |  const CircularsSchedules = lazy(_c15 = () => import("./pages/CircularsSchedules"));[39m
+      at TransformPluginContext._formatLog (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8803:39)
+      at TransformPluginContext.error (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8800:14)
+      at resolveId (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26594:18)
+      at async file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26693:23
+      at async Promise.all (index 11)
+      at async TransformPluginContext.transform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26666:4)
+      at async EnvironmentPluginContainer.transform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8582:14)
+      at async loadAndTransform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:20155:26)
+[2m12:00:22 pm[22m [31m[1m[vite][22m[39m [31m[2m(client)[22m[39m Pre-transform error: Failed to resolve import "./pages/Messages" from "src/App.jsx". Does the file exist?
+  Plugin: [35mvite:import-analysis[39m
+  File: [36mC:/Users/nagan/MyWebApp/frontend/src/App.jsx[39m:12:35
+[33m  17 |  const Announcements = lazy(_c11 = () => import("./pages/Announcements"));
+  18 |  _c12 = Announcements;
+  19 |  const Messages = lazy(_c13 = () => import("./pages/Messages"));
+     |                                            ^
+  20 |  _c14 = Messages;
+  21 |  const CircularsSchedules = lazy(_c15 = () => import("./pages/CircularsSchedules"));[39m
+[2m12:00:22 pm[22m [31m[1m[vite][22m[39m [31mInternal server error: Failed to resolve import "./pages/Messages" from "src/App.jsx". Does the file exist?[39m
+  Plugin: [35mvite:import-analysis[39m
+  File: [36mC:/Users/nagan/MyWebApp/frontend/src/App.jsx[39m:12:35
+[33m  17 |  const Announcements = lazy(_c11 = () => import("./pages/Announcements"));
+  18 |  _c12 = Announcements;
+  19 |  const Messages = lazy(_c13 = () => import("./pages/Messages"));
+     |                                            ^
+  20 |  _c14 = Messages;
+  21 |  const CircularsSchedules = lazy(_c15 = () => import("./pages/CircularsSchedules"));[39m
+      at TransformPluginContext._formatLog (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8803:39)
+      at TransformPluginContext.error (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8800:14)
+      at resolveId (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26594:18)
+      at async file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26693:23
+      at async Promise.all (index 11)
+      at async TransformPluginContext.transform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:26666:4)
+      at async EnvironmentPluginContainer.transform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:8582:14)
+      at async loadAndTransform (file:///C:/Users/nagan/MyWebApp/frontend/node_modules/vite/dist/node/chunks/node.js:20155:26)
+[2m12:22:46 pm[22m [31m[1m[vite][22m[39m [31mhttp proxy error: /notifications[39m
+Error: connect ECONNREFUSED 127.0.0.1:8000
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:2017:16)

@@ -6,8 +6,10 @@ import Login from './pages/Login';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const StaffPayrollDetails = lazy(() => import('./pages/StaffPayrollDetails'));
 const SchoolCapacityPlan = lazy(() => import('./pages/SchoolCapacityPlan'));
+const SchoolOperationsCost = lazy(() => import('./pages/SchoolOperationsCost'));
 const Calendar = lazy(() => import('./pages/Calendar'));
 const Announcements = lazy(() => import('./pages/Announcements'));
+const Messages = lazy(() => import('./pages/Messages'));
 const CircularsSchedules = lazy(() => import('./pages/CircularsSchedules'));
 const Stationery = lazy(() => import('./pages/Stationery'));
 const Students = lazy(() => import('./pages/Students'));
@@ -40,8 +42,10 @@ export default function App() {
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/staff-payroll" element={<StaffPayrollDetails />} />
             <Route path="/school-capacity" element={<SchoolCapacityPlan />} />
+            <Route path="/school-operations-cost" element={<SchoolOperationsCost />} />
             <Route path="/calendar" element={<Calendar />} />
             <Route path="/announcements" element={<Announcements />} />
+            <Route path="/messages" element={<Messages />} />
             <Route path="/circulars-schedules" element={<CircularsSchedules />} />
             <Route path="/stationery" element={<Stationery />} />
             <Route path="/students" element={<Students />} />

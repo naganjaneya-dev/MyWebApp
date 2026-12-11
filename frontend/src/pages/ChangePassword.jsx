@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import APIClient from '../api/client';
 import { formatDisplayName } from '../utils/displayName';
+import { getPasswordStrength } from '../utils/passwordStrength';
 import { normalizeRole } from '../utils/roles';
+import { Eye, EyeOff } from '../components/Icons';
+import PasswordStrengthMeter from '../components/PasswordStrengthMeter';
 
 export default function ChangePassword() {
   const navigate = useNavigate();
@@ -19,6 +22,7 @@ export default function ChangePassword() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   useEffect(() => {
     document.title = `Change Password | ${roleName} | Education Academy`;
@@ -34,8 +38,8 @@ export default function ChangePassword() {
       setError('The new passwords do not match.');
       return;
     }
-    if (newPassword.length < 8) {
-      setError('Choose a password with at least 8 characters.');
+    if (!getPasswordStrength(newPassword).isStrong) {
+      setError('Use at least 8 characters with at least one number and at least one special character.');
       return;
     }
 
@@ -87,19 +91,32 @@ export default function ChangePassword() {
               className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm normal-case tracking-normal text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
             />
           </label>
-          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              minLength={8}
-              maxLength={128}
-              required
-              className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm normal-case tracking-normal text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-            />
-          </label>
+          <div className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+            <label htmlFor="first-login-new-password">New password</label>
+            <span className="relative mt-2 block">
+              <input
+                id="first-login-new-password"
+                type={showNewPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                minLength={8}
+                maxLength={128}
+                required
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-12 text-sm normal-case tracking-normal text-slate-900 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPassword((visible) => !visible)}
+                aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                aria-pressed={showNewPassword}
+                className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 transition hover:text-indigo-600 focus:outline-none focus:text-indigo-600"
+              >
+                {showNewPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+              </button>
+            </span>
+            <PasswordStrengthMeter password={newPassword} />
+          </div>
           <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
             Confirm new password
             <input
