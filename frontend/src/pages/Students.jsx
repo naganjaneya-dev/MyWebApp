@@ -267,20 +267,44 @@ export default function Students() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      const { data } = await APIClient.post('/students/import', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      // Let the browser set the multipart boundary for this FormData request.
+      const { data } = await APIClient.post('/students/import', formData);
       setImportSuccess(`${data.imported} student${data.imported === 1 ? '' : 's'} imported successfully.`);
       await loadStudents();
     } catch (error) {
-      const detail = error.response?.data?.detail;
+      const responseData = error.response?.data;
+      const detail = responseData?.detail;
       if (detail && typeof detail === 'object' && Array.isArray(detail.rows)) {
         setImportError([
           detail.message || 'Correct the CSV rows and upload the file again.',
           ...detail.rows.map((row) => `Row ${row.row}: ${row.errors.join(' ')}`),
         ].join('\n'));
+      } else if (Array.isArray(detail)) {
+        const messages = detail
+          .map((issue) => {
+            const field = Array.isArray(issue.loc)
+              ? issue.loc.filter((part) => part !== 'body').join('.')
+              : '';
+            return [field, issue.msg].filter(Boolean).join(': ');
+          })
+          .filter(Boolean);
+        setImportError(messages.length
+          ? `The server rejected the CSV upload:\n${messages.join('\n')}`
+          : 'The server rejected the CSV upload. Check that the file is a valid CSV and try again.');
+      } else if (detail && typeof detail === 'object') {
+        setImportError(
+          detail.message
+          || responseData?.message
+          || `The server could not import the CSV (HTTP ${error.response?.status || 'unknown'}).`
+        );
       } else {
-        setImportError(typeof detail === 'string' ? detail : 'The CSV could not be imported. Check the file and try again.');
+        setImportError(
+          typeof detail === 'string'
+            ? detail
+            : error.response
+              ? `The server could not import the CSV (HTTP ${error.response.status}). Please try again.`
+              : `Could not reach the import service (${error.message || 'network error'}). Check the connection and try again.`
+        );
       }
     } finally {
       setIsImporting(false);
