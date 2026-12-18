@@ -1,7 +1,0 @@
-INFO:     127.0.0.1:61481 - "GET /openapi.json HTTP/1.1" 200 OK
-INFO:     127.0.0.1:64557 - "GET /teachers HTTP/1.1" 200 OK
-INFO:     127.0.0.1:64556 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:64559 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:64521 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:50743 - "GET /notifications HTTP/1.1" 200 OK
-INFO:     127.0.0.1:64018 - "GET /notifications HTTP/1.1" 200 OK

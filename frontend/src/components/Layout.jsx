@@ -142,6 +142,7 @@ export default function Layout() {
   const studentNavigation = personalNavigation.filter((item) => item.href !== '/leave-requests' && item.href !== '/salary-slip');
   const teacherNavigation = [
     ...personalNavigation.filter((item) => item.href !== '/calendar'),
+    { name: 'Home Work', href: '/homework', icon: BookOpen },
     { name: 'Stationary', href: '/stationery', icon: Receipt },
   ];
   const managementOnlyPaths = ['/staff-accounts', '/user-accounts'];
@@ -190,6 +191,7 @@ export default function Layout() {
     '/non-teaching-staff': isFrontOffice ? 'Non Teaching Staff' : 'Request History',
     '/parent-concerns': 'Parent Concerns',
     '/marks': 'Marks',
+    '/homework': 'Home Work',
   };
   const currentPageName = navigation.find((item) => item.href === location.pathname)?.name
     ?? pageNameByPath[location.pathname]
@@ -418,6 +420,7 @@ export default function Layout() {
     { name: 'Dashboard', description: 'Open your personal dashboard', href: '/dashboard', icon: LayoutDashboard, keywords: ['dashboard', 'home'] },
     { name: 'Attendance', description: 'Mark or view attendance', href: '/attendance', icon: CheckCircle2, keywords: ['attendance', 'present', 'absent', 'late', 'roll call'] },
     { name: 'Marks', description: 'Enter marks or view exam results', href: '/marks', icon: BookOpen, keywords: ['marks', 'results', 'exam', 'scores'] },
+    { name: 'Home Work', description: 'Assign homework to your grades and sections', href: '/homework', icon: BookOpen, keywords: ['homework', 'home work', 'assignment', 'assignments'] },
     { name: 'Salary Slip', description: 'View your monthly salary slip after it is released', href: '/salary-slip', icon: Receipt, keywords: ['salary', 'payslip', 'payroll', 'payment', 'earnings'] },
     { name: 'Leave Requests', description: 'Apply for leave or review class and teacher requests', href: '/leave-requests', icon: FileText, keywords: ['leave', 'absence', 'time off', 'permission', 'admin approval'] },
     { name: 'Announcements', description: 'Read school announcements', href: '/announcements', icon: Bell, keywords: ['announcement', 'announcements', 'news'] },

@@ -181,12 +181,16 @@ def _homework_pulse(db: Session, school_id, academic_year_id) -> dict:
                COALESCE(SUM(weekly.assignments), 0) AS assignments_this_week
         FROM sections sec
         LEFT JOIN LATERAL (
-            SELECT COUNT(*) AS assignments
-            FROM assignments a
-            WHERE a.school_id = sec.school_id
-              AND a.section_id = sec.id
-              AND a.assigned_date >= CURRENT_DATE - INTERVAL '6 days'
-              AND a.assigned_date <= CURRENT_DATE
+            SELECT (
+                (SELECT COUNT(*) FROM assignments a
+                 WHERE a.school_id = sec.school_id AND a.section_id = sec.id
+                   AND a.assigned_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE)
+                +
+                (SELECT COUNT(*) FROM homework_assignments h
+                 WHERE h.school_id = sec.school_id AND h.section_id = sec.id
+                   AND h.academic_year_id = sec.academic_year_id
+                   AND h.assigned_date BETWEEN CURRENT_DATE - INTERVAL '6 days' AND CURRENT_DATE)
+            ) AS assignments
         ) weekly ON TRUE
         WHERE sec.school_id = :school_id AND sec.academic_year_id = :year_id
     """, {"school_id": school_id, "year_id": academic_year_id})
@@ -754,6 +758,7 @@ def get_personal_dashboard(
         subjects = []
         exams = []
         schedule = []
+        homework = []
         if student_id:
             profile = db.execute(text("""
                 SELECT s.id, s.admission_number, s.status,
@@ -796,6 +801,18 @@ def get_personal_dashboard(
                 section_id = profile.get("section_id")
                 selected_year = profile.get("academic_year_id") or year_id
                 if section_id and selected_year:
+                    homework = [dict(row) for row in db.execute(text("""
+                        SELECT h.id, h.title, h.description, h.assigned_date,
+                               h.created_at,
+                               concat_ws(' ', teacher.first_name, teacher.last_name) AS teacher_name
+                        FROM homework_assignments h
+                        JOIN teachers teacher
+                          ON teacher.school_id = h.school_id AND teacher.id = h.teacher_id
+                        WHERE h.school_id = :school_id AND h.section_id = :section_id
+                          AND h.academic_year_id = :year_id
+                        ORDER BY h.assigned_date DESC, h.created_at DESC
+                        LIMIT 30
+                    """), {"school_id": school_id, "section_id": section_id, "year_id": selected_year}).mappings().all()]
                     subjects = [dict(row) for row in db.execute(text("""
                         SELECT sub.name, sub.code,
                                concat_ws(' ', t.first_name, t.last_name) AS teacher_name
@@ -849,6 +866,7 @@ def get_personal_dashboard(
             "attendance": attendance_rows,
             "children": [],
             "subjects": subjects,
+            "homework": homework,
         }
 
     parent_id = _profile_for_user(db, "parents", school_id, user["id"], email)
@@ -918,6 +936,22 @@ def get_personal_dashboard(
             """), {"school_id": school_id, "student_id": child["id"]}).scalar_one()
             child_schedule = []
             if child.get("section_id") and child_year_id:
+                child["homework"] = [dict(row) for row in db.execute(text("""
+                    SELECT h.id, h.title, h.description, h.assigned_date,
+                           h.created_at,
+                           concat_ws(' ', teacher.first_name, teacher.last_name) AS teacher_name
+                    FROM homework_assignments h
+                    JOIN teachers teacher
+                      ON teacher.school_id = h.school_id AND teacher.id = h.teacher_id
+                    WHERE h.school_id = :school_id AND h.section_id = :section_id
+                      AND h.academic_year_id = :year_id
+                    ORDER BY h.assigned_date DESC, h.created_at DESC
+                    LIMIT 30
+                """), {
+                    "school_id": school_id,
+                    "section_id": child["section_id"],
+                    "year_id": child_year_id,
+                }).mappings().all()]
                 child_schedule = [dict(row) for row in db.execute(text("""
                     SELECT te.day_of_week, te.start_time::text AS start_time,
                            te.end_time::text AS end_time, te.room_number,
@@ -935,6 +969,8 @@ def get_personal_dashboard(
                     "section_id": child["section_id"],
                     "year_id": child_year_id,
                 }).mappings().all()]
+            else:
+                child["homework"] = []
             child["attendance_rate"] = _attendance_rate(attendance_summary)
             child["attendance_recorded"] = int(year_attendance["recorded"] or 0)
             child["attendance_academic_year"] = child.get("academic_year_name") or (year["name"] if year else None)

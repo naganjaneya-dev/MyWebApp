@@ -124,9 +124,27 @@ class TimetableEntryCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_times(self):
-        if self.end_time <= self.start_time:
-            raise ValueError("The lesson end time must be after its start time.")
+        allowed_periods = {
+            (time(8, 30), time(9, 15)),
+            (time(9, 15), time(10, 0)),
+            (time(10, 0), time(10, 45)),
+            (time(11, 0), time(11, 45)),
+            (time(11, 45), time(12, 30)),
+            (time(13, 0), time(13, 45)),
+            (time(13, 45), time(14, 30)),
+            (time(14, 30), time(15, 15)),
+            (time(15, 30), time(16, 15)),
+            (time(16, 15), time(17, 0)),
+        }
+        if (self.start_time, self.end_time) not in allowed_periods:
+            raise ValueError(
+                "Select a 45-minute period between 8:30 AM and 5:00 PM, excluding the scheduled breaks."
+            )
         return self
+
+
+class TimetableTeacherReassignment(BaseModel):
+    teacher_id: UUID | None = None
 
 
 class ExamCreate(BaseModel):

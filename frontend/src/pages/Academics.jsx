@@ -32,6 +32,40 @@ const weekdays = [
   { id: 7, label: 'Sunday' },
 ];
 
+const timetablePeriods = [
+  ['08:30', '09:15'],
+  ['09:15', '10:00'],
+  ['10:00', '10:45'],
+  ['11:00', '11:45'],
+  ['11:45', '12:30'],
+  ['13:00', '13:45'],
+  ['13:45', '14:30'],
+  ['14:30', '15:15'],
+  ['15:30', '16:15'],
+  ['16:15', '17:00'],
+].map(([start_time, end_time]) => ({
+  start_time,
+  end_time,
+  label: `${start_time} – ${end_time}`,
+}));
+
+const teachersAvailableForPeriod = (teachers, entries, dayOfWeek, startTime, endTime, excludeEntryId) => {
+  if (!startTime || !endTime) return [];
+  const busyTeacherIds = new Set(entries
+    .filter((entry) => (
+      Number(entry.day_of_week) === Number(dayOfWeek)
+      && entry.teacher_id
+      && String(entry.id) !== String(excludeEntryId ?? '')
+      && entry.start_time < endTime
+      && entry.end_time > startTime
+    ))
+    .map((entry) => String(entry.teacher_id)));
+
+  return teachers.filter((teacher) => (
+    !teacher.is_on_leave_today && !busyTeacherIds.has(String(teacher.id))
+  ));
+};
+
 const displayDate = (date) => (date ? new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric',
 }).format(new Date(`${date}T00:00:00`)) : 'Date not set');
@@ -107,6 +141,13 @@ export default function Academics() {
   const [selectedYearId, setSelectedYearId] = useState('');
   const [assignmentClassId, setAssignmentClassId] = useState('');
   const [timetableSectionId, setTimetableSectionId] = useState('');
+  const [reassignDay, setReassignDay] = useState(1);
+  const [reassignPeriodStart, setReassignPeriodStart] = useState(timetablePeriods[0].start_time);
+  const [reassignSubjectSelection, setReassignSubjectSelection] = useState('');
+  const [reassignTeacherId, setReassignTeacherId] = useState(null);
+  const [reassignError, setReassignError] = useState('');
+  const [reassignNotice, setReassignNotice] = useState('');
+  const [isReassigning, setIsReassigning] = useState(false);
   const [examScheduleId, setExamScheduleId] = useState('');
   const [examGradeId, setExamGradeId] = useState('');
   const [activeTab, setActiveTab] = useState('classes');
@@ -260,6 +301,57 @@ export default function Academics() {
     entry.section_id === activeTimetableSectionId
     && (!searchTerm || `${entry.subject_name} ${entry.teacher_name ?? ''} ${entry.room_number ?? ''}`.toLowerCase().includes(searchTerm))
   ));
+  const reassignPeriod = timetablePeriods.find((period) => period.start_time === reassignPeriodStart) ?? timetablePeriods[0];
+  const reassignPeriodEntries = (data?.timetable_entries ?? []).filter((entry) => (
+    entry.section_id === activeTimetableSectionId
+    && Number(entry.day_of_week) === Number(reassignDay)
+    && entry.start_time === reassignPeriod.start_time
+    && entry.end_time === reassignPeriod.end_time
+  ));
+  const reassignEntry = reassignPeriodEntries[0] ?? null;
+  const reassignSectionOverlap = (data?.timetable_entries ?? []).find((entry) => (
+    entry.section_id === activeTimetableSectionId
+    && Number(entry.day_of_week) === Number(reassignDay)
+    && entry.id !== reassignEntry?.id
+    && entry.start_time < reassignPeriod.end_time
+    && entry.end_time > reassignPeriod.start_time
+  ));
+  const availableReassignTeachers = teachersAvailableForPeriod(
+    data?.teachers ?? [],
+    data?.timetable_entries ?? [],
+    reassignDay,
+    reassignPeriod.start_time,
+    reassignPeriod.end_time,
+    reassignEntry?.id,
+  );
+  const activeReassignSubjectId = reassignEntry?.subject_id ?? (
+    sectionAssignments.some((assignment) => assignment.subject_id === reassignSubjectSelection)
+      ? reassignSubjectSelection
+      : (sectionAssignments[0]?.subject_id ?? '')
+  );
+  const reassignSubjectAssignment = sectionAssignments.find((assignment) => assignment.subject_id === activeReassignSubjectId);
+  const currentReassignTeacherIsAvailable = availableReassignTeachers.some((teacher) => (
+    String(teacher.id) === String(reassignEntry?.teacher_id ?? '')
+  ));
+  const subjectTeacherIsAvailable = availableReassignTeachers.some((teacher) => (
+    String(teacher.id) === String(reassignSubjectAssignment?.teacher_id ?? '')
+  ));
+  const suggestedReassignTeacherId = currentReassignTeacherIsAvailable
+    ? reassignEntry.teacher_id
+    : (subjectTeacherIsAvailable ? reassignSubjectAssignment.teacher_id : '');
+  const reassignTeacherValue = reassignTeacherId ?? suggestedReassignTeacherId;
+  const availableModalTeachers = teachersAvailableForPeriod(
+    data?.teachers ?? [],
+    data?.timetable_entries ?? [],
+    form.day_of_week ?? 1,
+    form.start_time,
+    form.end_time,
+    form.id,
+  );
+  const modalTeacherIsUnavailable = Boolean(form.teacher_id) && !availableModalTeachers.some((teacher) => (
+    String(teacher.id) === String(form.teacher_id)
+  ));
+  const modalTeacherValue = modalTeacherIsUnavailable ? '' : (form.teacher_id ?? '');
   const modalSectionAssignments = (data?.assignments ?? []).filter((assignment) => assignment.section_id === form.section_id);
   const modalTimetableSubjectOptions = (data?.subjects ?? []).filter((subject) => (
     modalSectionAssignments.some((assignment) => assignment.subject_id === subject.id)
@@ -339,7 +431,9 @@ export default function Academics() {
           academic_year_id: selectedYearId,
           section_id: form.section_id,
           subject_id: form.subject_id,
-          teacher_id: form.teacher_id || null,
+          teacher_id: availableModalTeachers.some((teacher) => String(teacher.id) === String(form.teacher_id ?? ''))
+            ? form.teacher_id
+            : null,
           day_of_week: Number(form.day_of_week),
           start_time: form.start_time,
           end_time: form.end_time,
@@ -393,6 +487,39 @@ export default function Academics() {
       setLoadError('');
     } catch (error) {
       setLoadError(apiErrorMessage(error, 'The timetable lesson could not be removed.'));
+    }
+  };
+
+  const saveReassignedPeriod = async () => {
+    if (!selectedYearId || !activeTimetableSectionId || !activeReassignSubjectId || !reassignTeacherValue) return;
+    setIsReassigning(true);
+    setReassignError('');
+    setReassignNotice('');
+    try {
+      if (reassignEntry) {
+        await APIClient.patch(`/academics/timetable/${reassignEntry.id}/teacher`, {
+          teacher_id: reassignTeacherValue,
+        });
+        setReassignNotice(`Teacher assigned to ${reassignPeriod.label} on ${weekdays.find((day) => day.id === Number(reassignDay))?.label}.`);
+      } else {
+        await APIClient.post('/academics/timetable/assign-period', {
+          academic_year_id: selectedYearId,
+          section_id: activeTimetableSectionId,
+          subject_id: activeReassignSubjectId,
+          teacher_id: reassignTeacherValue,
+          day_of_week: Number(reassignDay),
+          start_time: reassignPeriod.start_time,
+          end_time: reassignPeriod.end_time,
+          room_number: null,
+        });
+        setReassignNotice(`Period assigned for ${reassignPeriod.label} on ${weekdays.find((day) => day.id === Number(reassignDay))?.label}.`);
+      }
+      setReassignTeacherId(null);
+      setRefreshKey((value) => value + 1);
+    } catch (error) {
+      setReassignError(apiErrorMessage(error, 'The period assignment could not be saved. Please try again.'));
+    } finally {
+      setIsReassigning(false);
     }
   };
 
@@ -450,6 +577,7 @@ export default function Academics() {
     { id: 'classes', label: 'Classes & Sections', mobileLabel: 'Classes', count: data?.summary?.classes ?? 0, icon: Users },
     { id: 'subjects', label: 'Subjects & Teachers', mobileLabel: 'Subjects', count: data?.summary?.subjects ?? 0, icon: BookOpen },
     { id: 'timetable', label: 'Time Table', mobileLabel: 'Time Table', count: data?.summary?.timetable_entries ?? 0, icon: Clock },
+    { id: 'reassign', label: 'Reassign Period', mobileLabel: 'Reassign', count: data?.timetable_entries?.filter((entry) => !entry.teacher_id).length ?? 0, icon: UserCheck },
     { id: 'exams', label: 'Examinations', mobileLabel: 'Exams', count: data?.summary?.exams ?? 0, icon: CalendarIcon },
   ];
 
@@ -859,6 +987,158 @@ export default function Academics() {
           </div>
         )}
 
+        {activeTab === 'reassign' && (
+          <div className="p-5">
+            <div className="mb-5">
+              <h2 className="text-lg font-bold text-slate-900">Reassign Period</h2>
+              <p className="mt-1 text-sm text-slate-500">Assign a teacher to an open period or change the teacher for a scheduled lesson.</p>
+            </div>
+
+            <div className="mb-5 rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+              Periods are 45 minutes from 8:30 AM to 5:00 PM. Breaks are excluded: 10:45–11:00 AM, 12:30–1:00 PM, and 3:15–3:30 PM.
+            </div>
+
+            {reassignError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">{reassignError}</p>}
+            {reassignNotice && <p role="status" className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{reassignNotice}</p>}
+
+            {isLoading ? <LoadingState /> : !timetableSections.length ? (
+              <EmptyState title="No class sections yet" description="Create a class and section in Classes & Sections before assigning periods." />
+            ) : (
+              <section className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5">
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block space-y-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">Class section</span>
+                    <select
+                      value={activeTimetableSectionId}
+                      onChange={(event) => {
+                        setTimetableSectionId(event.target.value);
+                        setReassignSubjectSelection('');
+                        setReassignTeacherId(null);
+                        setReassignError('');
+                        setReassignNotice('');
+                      }}
+                      disabled={!timetableSections.length}
+                      className={inputClasses}
+                    >
+                      {timetableSections.map((section) => (
+                        <option key={section.section_id} value={section.section_id}>{section.class_name} · Section {section.section_name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">Day</span>
+                    <select
+                      value={reassignDay}
+                      onChange={(event) => {
+                        setReassignDay(Number(event.target.value));
+                        setReassignTeacherId(null);
+                        setReassignError('');
+                        setReassignNotice('');
+                      }}
+                      className={inputClasses}
+                    >
+                      {weekdays.map((day) => <option key={day.id} value={day.id}>{day.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">45-minute period</span>
+                    <select
+                      value={reassignPeriod.start_time}
+                      onChange={(event) => {
+                        setReassignPeriodStart(event.target.value);
+                        setReassignTeacherId(null);
+                        setReassignError('');
+                        setReassignNotice('');
+                      }}
+                      className={inputClasses}
+                    >
+                      {timetablePeriods.map((period) => <option key={period.start_time} value={period.start_time}>{period.label}</option>)}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                  {reassignEntry ? (
+                    <div className="mb-5 rounded-xl bg-slate-50 px-4 py-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Scheduled lesson</p>
+                      <p className="mt-1 font-semibold text-slate-900">{reassignEntry.subject_name}</p>
+                      <p className="mt-1 text-sm text-slate-500">{selectedTimetableSection?.class_name} · Section {selectedTimetableSection?.section_name} · {reassignPeriod.label} · {weekdays.find((day) => day.id === Number(reassignDay))?.label}</p>
+                      <p className="mt-1 text-sm text-slate-600">Current teacher: {reassignEntry.teacher_name || 'Unassigned'}</p>
+                    </div>
+                  ) : reassignSectionOverlap ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                      This period overlaps {reassignSectionOverlap.start_time}–{reassignSectionOverlap.end_time}, already scheduled for {reassignSectionOverlap.subject_name}. Change or remove that lesson in Time Table first.
+                    </div>
+                  ) : (
+                    <div className="mb-5">
+                      <h3 className="font-semibold text-slate-900">Assign a lesson to this open period</h3>
+                      <p className="mt-1 text-sm text-slate-500">Choose a subject already assigned to this section and an available teacher.</p>
+                    </div>
+                  )}
+
+                  {canManage && !reassignEntry && !reassignSectionOverlap && sectionAssignments.length > 0 && (
+                    <label className="mb-4 block space-y-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">Subject</span>
+                      <select
+                        value={activeReassignSubjectId}
+                        onChange={(event) => {
+                          setReassignSubjectSelection(event.target.value);
+                          setReassignTeacherId(null);
+                        }}
+                        className={inputClasses}
+                      >
+                        {sectionAssignments.map((assignment) => (
+                          <option key={assignment.subject_id} value={assignment.subject_id}>{assignment.subject_name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  {reassignEntry || !reassignSectionOverlap ? (
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                      {canManage ? (
+                        <label className="block min-w-0 flex-1 space-y-2">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-slate-600">Assign teacher</span>
+                          <select
+                            required
+                            value={reassignTeacherValue}
+                            onChange={(event) => setReassignTeacherId(event.target.value)}
+                            disabled={!availableReassignTeachers.length || (!reassignEntry && !sectionAssignments.length)}
+                            className={inputClasses}
+                          >
+                            {!reassignTeacherValue && <option value="">Select an available teacher</option>}
+                            {availableReassignTeachers.map((teacher) => (
+                              <option key={teacher.id} value={teacher.id}>{teacher.name}{teacher.designation ? ` · ${teacher.designation}` : ''}</option>
+                            ))}
+                          </select>
+                          {!availableReassignTeachers.length && <span className="block text-xs text-amber-700">No teachers are available; teachers on approved leave today and teachers with overlapping lessons are excluded.</span>}
+                        </label>
+                      ) : (
+                        <p className="text-sm text-slate-500">Teacher changes are available to the Principal.</p>
+                      )}
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={saveReassignedPeriod}
+                          disabled={isReassigning || !selectedYearId || !activeTimetableSectionId || !activeReassignSubjectId || !reassignTeacherValue || !availableReassignTeachers.length || (!reassignEntry && !sectionAssignments.length)}
+                          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-4 w-4" />
+                          {isReassigning ? 'Saving…' : reassignEntry ? 'Save reassignment' : 'Assign period'}
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {!sectionAssignments.length && !reassignEntry && !reassignSectionOverlap && (
+                    <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Assign at least one subject to this section in Subjects &amp; Teachers before scheduling a period.</p>
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+
         {activeTab === 'exams' && (
           <div className="p-4 sm:p-5">
             <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1112,17 +1392,32 @@ export default function Academics() {
                       {weekdays.map((day) => <option key={day.id} value={day.id}>{day.label}</option>)}
                     </select>
                   </ModalField>
-                  <ModalField label="Teacher (optional)">
-                    <select value={form.teacher_id ?? ''} onChange={(event) => setForm({ ...form, teacher_id: event.target.value })} className={inputClasses}>
-                      <option value="">Leave unassigned</option>
-                      {(data?.teachers ?? []).map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
+                  <ModalField label="45-minute period">
+                    <select
+                      required
+                      value={form.start_time ?? ''}
+                      onChange={(event) => {
+                        const period = timetablePeriods.find((item) => item.start_time === event.target.value);
+                        setForm({ ...form, start_time: period?.start_time ?? '', end_time: period?.end_time ?? '' });
+                      }}
+                      className={inputClasses}
+                    >
+                      <option value="">Select a period</option>
+                      {timetablePeriods.map((period) => <option key={period.start_time} value={period.start_time}>{period.label}</option>)}
                     </select>
                   </ModalField>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <ModalField label="Start time"><input required type="time" value={form.start_time ?? ''} onChange={(event) => setForm({ ...form, start_time: event.target.value })} className={inputClasses} /></ModalField>
-                  <ModalField label="End time"><input required type="time" min={form.start_time || undefined} value={form.end_time ?? ''} onChange={(event) => setForm({ ...form, end_time: event.target.value })} className={inputClasses} /></ModalField>
-                </div>
+                <ModalField label="Available teacher (optional)">
+                  <select value={modalTeacherValue} onChange={(event) => setForm({ ...form, teacher_id: event.target.value })} className={inputClasses}>
+                    <option value="">Leave unassigned</option>
+                    {availableModalTeachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
+                  </select>
+                </ModalField>
+                {modalTeacherIsUnavailable ? (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">The current teacher is booked during this period or on approved leave today. Choose an available teacher or leave this period unassigned.</p>
+                ) : !availableModalTeachers.length ? (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">No teachers are available; teachers on approved leave today and teachers with overlapping lessons are excluded.</p>
+                ) : null}
                 <ModalField label="Room (optional)"><input maxLength="50" value={form.room_number ?? ''} onChange={(event) => setForm({ ...form, room_number: event.target.value })} placeholder="Room 204" className={inputClasses} /></ModalField>
                 {form.section_id && !modalTimetableSubjectOptions.length && <p className="text-sm text-amber-700">Assign at least one subject to this class section in Subjects &amp; Teachers before scheduling lessons.</p>}
               </>}

@@ -28,6 +28,7 @@ const Permissions = lazy(() => import('./pages/Permissions'));
 const StaffAccounts = lazy(() => import('./pages/StaffAccounts'));
 const UserAccounts = lazy(() => import('./pages/UserAccounts'));
 const Marks = lazy(() => import('./pages/Marks'));
+const Homework = lazy(() => import('./pages/Homework'));
 
 export default function App() {
   return (
@@ -63,6 +64,7 @@ export default function App() {
             <Route path="/non-teaching-staff" element={<NonTeachingStaff />} />
             <Route path="/parent-concerns" element={<ParentConcerns />} />
             <Route path="/marks" element={<Marks />} />
+            <Route path="/homework" element={<Homework />} />
           </Route>
 
           {/* Fallback route */}

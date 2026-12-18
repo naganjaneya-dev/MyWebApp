@@ -683,6 +683,47 @@ def _ensure_initial_password_column():
                         CREATE INDEX IF NOT EXISTS idx_communication_recipient_campaign_status
                         ON communication_message_recipients (campaign_id, status)
                     """))
+            homework_dependencies_exist = connection.execute(text("""
+                SELECT to_regclass('schools') IS NOT NULL
+                   AND to_regclass('academic_years') IS NOT NULL
+                   AND to_regclass('sections') IS NOT NULL
+                   AND to_regclass('teachers') IS NOT NULL
+            """)).scalar_one()
+            if homework_dependencies_exist:
+                connection.execute(text("""
+                    CREATE TABLE IF NOT EXISTS homework_assignments (
+                        id UUID NOT NULL DEFAULT gen_random_uuid(),
+                        school_id UUID NOT NULL,
+                        academic_year_id UUID NOT NULL,
+                        section_id UUID NOT NULL,
+                        teacher_id UUID NOT NULL,
+                        title VARCHAR(200) NOT NULL DEFAULT 'Homework',
+                        description TEXT NOT NULL,
+                        assigned_date DATE NOT NULL DEFAULT CURRENT_DATE,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                        CONSTRAINT homework_assignments_school_id_fkey
+                            FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE CASCADE,
+                        CONSTRAINT homework_assignments_school_year_fkey
+                            FOREIGN KEY (school_id, academic_year_id)
+                            REFERENCES academic_years (school_id, id) ON DELETE CASCADE,
+                        CONSTRAINT homework_assignments_school_section_fkey
+                            FOREIGN KEY (school_id, section_id)
+                            REFERENCES sections (school_id, id) ON DELETE CASCADE,
+                        CONSTRAINT homework_assignments_school_teacher_fkey
+                            FOREIGN KEY (school_id, teacher_id)
+                            REFERENCES teachers (school_id, id) ON DELETE RESTRICT,
+                        CONSTRAINT homework_assignments_pkey PRIMARY KEY (id),
+                        CONSTRAINT uq_homework_assignments_school_id_id UNIQUE (school_id, id)
+                    )
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_homework_assignments_school_year_section_date
+                    ON homework_assignments (school_id, academic_year_id, section_id, assigned_date)
+                """))
+                connection.execute(text("""
+                    CREATE INDEX IF NOT EXISTS ix_homework_assignments_school_year_teacher_date
+                    ON homework_assignments (school_id, academic_year_id, teacher_id, assigned_date)
+                """))
         _auth_schema_ready = True
 
 def get_db():

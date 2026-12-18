@@ -23,6 +23,7 @@ from app.schemas.academic import (
     SubjectCreate,
     SubjectUpdate,
     TimetableEntryCreate,
+    TimetableTeacherReassignment,
 )
 
 
@@ -153,6 +154,19 @@ def _validate_timetable_entry(
         detail = "The class already has a lesson during that time." if conflict["conflict_type"] == "class section" else "That teacher is already scheduled during that time."
         raise HTTPException(status_code=409, detail=detail)
     return year_id
+
+
+def _teacher_on_approved_leave_today(db: Session, school_id, teacher_id) -> bool:
+    return bool(db.execute(text("""
+        SELECT EXISTS (
+            SELECT 1
+            FROM teacher_leave_requests
+            WHERE school_id = :school_id
+              AND teacher_id = :teacher_id
+              AND status = 'APPROVED'
+              AND CURRENT_DATE BETWEEN from_date AND to_date
+        )
+    """), {"school_id": school_id, "teacher_id": teacher_id}).scalar_one())
 
 
 def _ensure_timetable_subject_assignment(db: Session, school_id, year_id, payload: TimetableEntryCreate) -> None:
@@ -325,10 +339,18 @@ def get_academics(
         """)), {"school_id": school_id, "year_id": selected_year_id}).mappings().all()]
 
     teachers = [dict(row) for row in db.execute(text("""
-        SELECT id, concat_ws(' ', first_name, last_name) AS name, designation
-        FROM teachers
-        WHERE school_id = :school_id AND status = 'ACTIVE'
-        ORDER BY first_name, last_name
+        SELECT t.id, concat_ws(' ', t.first_name, t.last_name) AS name, t.designation,
+               EXISTS (
+                   SELECT 1
+                   FROM teacher_leave_requests lr
+                   WHERE lr.school_id = t.school_id
+                     AND lr.teacher_id = t.id
+                     AND lr.status = 'APPROVED'
+                     AND CURRENT_DATE BETWEEN lr.from_date AND lr.to_date
+               ) AS is_on_leave_today
+        FROM teachers t
+        WHERE t.school_id = :school_id AND t.status = 'ACTIVE'
+        ORDER BY t.first_name, t.last_name
     """), {"school_id": school_id}).mappings().all()]
 
     section_count = sum(1 for row in class_sections if row["section_id"] is not None)
@@ -875,7 +897,73 @@ def create_timetable_entry(
     school_id = _school_id_for_user(db, current_user)
     try:
         year_id = _validate_timetable_entry(db, school_id, payload)
+        if payload.teacher_id is not None and _teacher_on_approved_leave_today(db, school_id, payload.teacher_id):
+            raise HTTPException(status_code=409, detail="That teacher is on approved leave today.")
         _ensure_timetable_subject_assignment(db, school_id, year_id, payload)
+        entry_id = db.execute(text("""
+            INSERT INTO timetable_entries (
+                school_id, academic_year_id, section_id, subject_id, teacher_id,
+                day_of_week, start_time, end_time, room_number
+            ) VALUES (
+                :school_id, :year_id, :section_id, :subject_id, :teacher_id,
+                :day_of_week, :start_time, :end_time, :room_number
+            )
+            RETURNING id
+        """), {
+            "school_id": school_id,
+            "year_id": year_id,
+            "section_id": payload.section_id,
+            "subject_id": payload.subject_id,
+            "teacher_id": payload.teacher_id,
+            "day_of_week": payload.day_of_week,
+            "start_time": payload.start_time,
+            "end_time": payload.end_time,
+            "room_number": payload.room_number,
+        }).scalar_one()
+        entry = db.execute(text(_timetable_select("""
+            WHERE te.school_id = :school_id AND te.id = :entry_id
+        """)), {"school_id": school_id, "entry_id": entry_id}).mappings().one()
+        db.commit()
+        return dict(entry)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This timetable entry conflicts with an existing class or teacher schedule.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.post("/timetable/assign-period", status_code=status.HTTP_201_CREATED)
+def assign_timetable_period(
+    payload: TimetableEntryCreate,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Add a subject and teacher to one period without changing the subject's default teacher."""
+    _admin_required(current_user)
+    school_id = _school_id_for_user(db, current_user)
+    try:
+        year_id = _validate_timetable_entry(db, school_id, payload)
+        assignment_exists = db.execute(text("""
+            SELECT 1 FROM class_subjects
+            WHERE school_id = :school_id
+              AND academic_year_id = :year_id
+              AND section_id = :section_id
+              AND subject_id = :subject_id
+        """), {
+            "school_id": school_id,
+            "year_id": year_id,
+            "section_id": payload.section_id,
+            "subject_id": payload.subject_id,
+        }).scalar_one_or_none()
+        if assignment_exists is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Assign this subject to the selected class section before scheduling a timetable lesson.",
+            )
+        if payload.teacher_id is not None and _teacher_on_approved_leave_today(db, school_id, payload.teacher_id):
+            raise HTTPException(status_code=409, detail="That teacher is on approved leave today.")
+
         entry_id = db.execute(text("""
             INSERT INTO timetable_entries (
                 school_id, academic_year_id, section_id, subject_id, teacher_id,
@@ -927,6 +1015,8 @@ def update_timetable_entry(
 
     try:
         year_id = _validate_timetable_entry(db, school_id, payload, exclude_entry_id=entry_id)
+        if payload.teacher_id is not None and _teacher_on_approved_leave_today(db, school_id, payload.teacher_id):
+            raise HTTPException(status_code=409, detail="That teacher is on approved leave today.")
         _ensure_timetable_subject_assignment(db, school_id, year_id, payload)
         db.execute(text("""
             UPDATE timetable_entries
@@ -959,6 +1049,79 @@ def update_timetable_entry(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="This timetable entry conflicts with an existing class or teacher schedule.")
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.patch("/timetable/{entry_id}/teacher")
+def reassign_timetable_teacher(
+    entry_id: UUID,
+    payload: TimetableTeacherReassignment,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Change the teacher for one scheduled period without changing the subject assignment."""
+    _admin_required(current_user)
+    school_id = _school_id_for_user(db, current_user)
+    try:
+        entry = db.execute(text("""
+            SELECT academic_year_id, day_of_week, start_time, end_time
+            FROM timetable_entries
+            WHERE school_id = :school_id AND id = :entry_id
+            FOR UPDATE
+        """), {"school_id": school_id, "entry_id": entry_id}).mappings().one_or_none()
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Timetable entry not found.")
+
+        if payload.teacher_id is not None:
+            teacher_exists = db.execute(text("""
+                SELECT 1 FROM teachers
+                WHERE school_id = :school_id AND id = :teacher_id AND status = 'ACTIVE'
+                FOR UPDATE
+            """), {"school_id": school_id, "teacher_id": payload.teacher_id}).scalar_one_or_none()
+            if teacher_exists is None:
+                raise HTTPException(status_code=404, detail="Active teacher not found.")
+            if _teacher_on_approved_leave_today(db, school_id, payload.teacher_id):
+                raise HTTPException(status_code=409, detail="That teacher is on approved leave today.")
+
+            conflict = db.execute(text("""
+                SELECT 1
+                FROM timetable_entries
+                WHERE school_id = :school_id
+                  AND academic_year_id = :year_id
+                  AND day_of_week = :day_of_week
+                  AND teacher_id = :teacher_id
+                  AND id <> :entry_id
+                  AND start_time < :end_time
+                  AND end_time > :start_time
+                LIMIT 1
+            """), {
+                "school_id": school_id,
+                "year_id": entry["academic_year_id"],
+                "day_of_week": entry["day_of_week"],
+                "teacher_id": payload.teacher_id,
+                "entry_id": entry_id,
+                "start_time": entry["start_time"],
+                "end_time": entry["end_time"],
+            }).scalar_one_or_none()
+            if conflict:
+                raise HTTPException(status_code=409, detail="That teacher is already scheduled during this period.")
+
+        db.execute(text("""
+            UPDATE timetable_entries
+            SET teacher_id = :teacher_id
+            WHERE school_id = :school_id AND id = :entry_id
+        """), {
+            "school_id": school_id,
+            "entry_id": entry_id,
+            "teacher_id": payload.teacher_id,
+        })
+        updated_entry = db.execute(text(_timetable_select("""
+            WHERE te.school_id = :school_id AND te.id = :entry_id
+        """)), {"school_id": school_id, "entry_id": entry_id}).mappings().one()
+        db.commit()
+        return dict(updated_entry)
     except Exception:
         db.rollback()
         raise

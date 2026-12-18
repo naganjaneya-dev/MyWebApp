@@ -154,6 +154,8 @@ function Test-RequiredApiRoutes {
         $messagesOptionsRoute = $openApi.paths.PSObject.Properties | Where-Object Name -eq '/messages/options'
         $messagesPreviewRoute = $openApi.paths.PSObject.Properties | Where-Object Name -eq '/messages/preview'
         $messagesRoute = $openApi.paths.PSObject.Properties | Where-Object Name -eq '/messages'
+        $homeworkOptionsRoute = $openApi.paths.PSObject.Properties | Where-Object Name -eq '/homework/options'
+        $homeworkRoute = $openApi.paths.PSObject.Properties | Where-Object Name -eq '/homework'
         $dashboardSummarySchema = $openApi.components.schemas.PSObject.Properties | Where-Object Name -eq 'DashboardSummary'
         $dashboardHasTeacherAttendance = $false
         if ($dashboardSummarySchema) {
@@ -168,6 +170,7 @@ function Test-RequiredApiRoutes {
             -not $employeeSalaryListRoute -or -not $employeeSalaryUpdateRoute -or -not $employeeSalaryPaymentRoute -or
             -not $notificationsRoute -or -not $parentConcernsRoute -or -not $parentConcernReviewRoute -or
             -not $stationeryRoute -or -not $messagesOptionsRoute -or -not $messagesPreviewRoute -or -not $messagesRoute -or
+            -not $homeworkOptionsRoute -or -not $homeworkRoute -or
             -not $dashboardHasTeacherAttendance) {
             return $false
         }
@@ -197,6 +200,8 @@ function Test-RequiredApiRoutes {
         $messagesOptionsMethods = @($messagesOptionsRoute.Value.PSObject.Properties.Name)
         $messagesPreviewMethods = @($messagesPreviewRoute.Value.PSObject.Properties.Name)
         $messagesMethods = @($messagesRoute.Value.PSObject.Properties.Name)
+        $homeworkOptionsMethods = @($homeworkOptionsRoute.Value.PSObject.Properties.Name)
+        $homeworkMethods = @($homeworkRoute.Value.PSObject.Properties.Name)
         return (($studentMethods -contains 'put') -and
             ($teacherMethods -contains 'put') -and
             ($timetableMethods -contains 'post') -and
@@ -229,7 +234,10 @@ function Test-RequiredApiRoutes {
             ($messagesOptionsMethods -contains 'get') -and
             ($messagesPreviewMethods -contains 'get') -and
             ($messagesMethods -contains 'get') -and
-            ($messagesMethods -contains 'post'))
+            ($messagesMethods -contains 'post') -and
+            ($homeworkOptionsMethods -contains 'get') -and
+            ($homeworkMethods -contains 'get') -and
+            ($homeworkMethods -contains 'post'))
     } catch {
         return $false
     }
@@ -292,7 +300,7 @@ if (-not (Get-ListeningProcessId -Port $ApiPort)) {
 
 # Do not report a successful local start if the listener is an older API build
 # that cannot handle directory edits, timetable, leave requests, role-based attendance,
-# teacher-attendance dashboard summary, class-wide fee invoices, notifications, or parent concerns.
+# teacher-attendance dashboard summary, class-wide fee invoices, notifications, parent concerns, or homework.
 $apiHasRequiredRoutes = $false
 for ($attempt = 0; $attempt -lt 30; $attempt++) {
     if (Test-RequiredApiRoutes -Port $ApiPort) {
@@ -307,9 +315,9 @@ if (-not $apiHasRequiredRoutes) {
     $remainingApiPids = @(Get-ListeningProcessId -Port $ApiPort)
     $listenerNote = if ($remainingApiPids.Count) { "Port $ApiPort is currently owned by PID(s): $($remainingApiPids -join ', ')." } else { "No process is currently listening on port $ApiPort." }
     $keepRunningNote = if ($KeepRunningServices) { 'This run used -KeepRunningServices; rerun without that switch to replace a stale API.' } else { '' }
-    throw "The API on port $ApiPort did not load the required student, teacher, timetable, class-teacher, leave-request, attendance, report, dashboard, class-wide fee invoice, notification, parent concern, stationery, and messaging routes. $listenerNote $keepRunningNote Inspect logs/api-error.log. $diagnostic"
+    throw "The API on port $ApiPort did not load the required student, teacher, timetable, class-teacher, leave-request, attendance, report, dashboard, class-wide fee invoice, notification, parent concern, stationery, messaging, and homework routes. $listenerNote $keepRunningNote Inspect logs/api-error.log. $diagnostic"
 }
-Write-Host "Verified student/teacher directory, academic class-section, timetable and class-teacher, leave-request, attendance, report, fee, salary, notification, parent concern, stationery, and messaging API routes."
+Write-Host "Verified student/teacher directory, academic class-section, timetable and class-teacher, leave-request, attendance, report, fee, salary, notification, parent concern, stationery, messaging, and homework API routes."
 
 if (-not (Get-ListeningProcessId -Port $FrontendPort)) {
     # Browser requests use Vite's same-origin /api proxy. Keeping the API

@@ -25,6 +25,7 @@ from app.api import marks
 from app.api import notifications
 from app.api import circulars_schedules
 from app.api import announcements
+from app.api import homework
 from app.api import messages
 from app.api import stationery
 from app.core.database import SessionLocal, _ensure_initial_password_column
@@ -133,6 +134,7 @@ app.include_router(marks.router)
 app.include_router(notifications.router)
 app.include_router(circulars_schedules.router)
 app.include_router(announcements.router)
+app.include_router(homework.router)
 app.include_router(messages.router)
 app.include_router(stationery.router)
 

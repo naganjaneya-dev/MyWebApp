@@ -76,6 +76,7 @@ export default function RoleDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedStudentWeekday, setSelectedStudentWeekday] = useState(currentWeekday);
+  const [selectedParentChildId, setSelectedParentChildId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -136,6 +137,7 @@ export default function RoleDashboard() {
   const exams = dashboard?.upcoming_exams ?? [];
   const attendance = dashboard?.attendance ?? [];
   const children = dashboard?.children ?? [];
+  const selectedParentChild = children.find((child) => String(child.id) === selectedParentChildId) ?? children[0] ?? null;
   const subjects = dashboard?.subjects ?? [];
   const selectedStudentDayName = weekdayNames[Number(selectedStudentWeekday) - 1] || 'Selected day';
   const selectedStudentSchedule = schedule
@@ -390,6 +392,26 @@ export default function RoleDashboard() {
         </section>
       )}
 
+      {role === 'parent' && (
+        <Panel icon={BookOpen} title="Homework" subtitle="Assignments for the selected child">
+          {children.length > 1 && (
+            <label className="mt-4 flex max-w-md flex-col gap-2 text-sm font-semibold text-slate-700">
+              Select child
+              <select
+                value={selectedParentChild ? String(selectedParentChild.id) : ''}
+                onChange={(event) => setSelectedParentChildId(event.target.value)}
+                className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-800 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
+                aria-label="Select child to view homework"
+              >
+                {children.map((child) => <option key={child.id} value={String(child.id)}>{child.name} · {child.grade || 'Class not assigned'}</option>)}
+              </select>
+            </label>
+          )}
+          {selectedParentChild && children.length === 1 && <p className="mt-4 text-sm font-semibold text-slate-700">{selectedParentChild.name} · {selectedParentChild.grade || 'Class not assigned'}</p>}
+          <HomeworkList homework={selectedParentChild?.homework ?? []} loading={loading} emptyText="There is no homework for this child yet." />
+        </Panel>
+      )}
+
       {role === 'student' && (
         <section className="grid gap-6 xl:grid-cols-2">
           <Panel icon={Calendar} title="Upcoming Exams" subtitle="Scheduled examinations for your current class">
@@ -408,6 +430,12 @@ export default function RoleDashboard() {
             ) : <EmptyState loading={loading} text="No attendance records are available yet." />}
           </Panel>
         </section>
+      )}
+
+      {role === 'student' && (
+        <Panel icon={BookOpen} title="Homework" subtitle="Assignments for your current class">
+          <HomeworkList homework={dashboard?.homework ?? []} loading={loading} emptyText="There is no homework for your class yet." />
+        </Panel>
       )}
 
       {role === 'teacher' && (
@@ -455,6 +483,23 @@ function ExamList({ exams, showStudent = false }) {
       ))}
     </div>
   );
+}
+
+function HomeworkList({ homework, loading, emptyText }) {
+  return homework.length ? (
+    <div className="mt-4 divide-y divide-slate-100">
+      {homework.map((item) => (
+        <article key={item.id} className="py-4 first:pt-1 last:pb-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h3 className="font-semibold text-slate-800">{item.title || 'Homework'}</h3>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">{formatDate(item.assigned_date)}</span>
+          </div>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{item.description}</p>
+          {item.teacher_name && <p className="mt-2 text-xs text-slate-400">Posted by {item.teacher_name}</p>}
+        </article>
+      ))}
+    </div>
+  ) : <EmptyState loading={loading} text={emptyText} />;
 }
 
 function RefreshIcon(props) {
