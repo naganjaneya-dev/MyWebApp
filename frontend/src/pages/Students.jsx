@@ -267,8 +267,9 @@ export default function Students() {
     const formData = new FormData();
     formData.append('file', file);
     try {
-      // Let the browser set the multipart boundary for this FormData request.
-      const { data } = await APIClient.post('/students/import', formData);
+      const { data } = await APIClient.post('/students/import', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
       setImportSuccess(`${data.imported} student${data.imported === 1 ? '' : 's'} imported successfully.`);
       await loadStudents();
     } catch (error) {
