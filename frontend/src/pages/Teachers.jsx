@@ -46,8 +46,15 @@ const teacherCategories = [
   'Non Teaching Staff',
 ];
 
-const isNonTeachingStaff = (category) => ['Non Teaching Staff', 'Support Staff'].includes(category);
-const displayStaffCategory = (category) => category === 'Support Staff' ? 'Non Teaching Staff' : category;
+const isNonTeachingStaff = (category) => ['Office and Admin', 'Non Teaching Staff', 'Support Staff'].includes(category);
+const shouldShowStaffEmail = (category) => !['Non Teaching Staff', 'Support Staff'].includes(category);
+const isStaffEmailRequired = (category) => !isNonTeachingStaff(category);
+const displayStaffCategory = (category) => ({
+  'PGT Teacher': 'PGT',
+  'TGT Teacher': 'TGT',
+  'PRT Teacher': 'PRT',
+  'Support Staff': 'Non Teaching Staff',
+}[category] || category);
 
 const suggestedSpecialties = [
   'Biology', 'Chemistry', 'Computer Science', 'English', 'History', 'Literature',
@@ -178,7 +185,7 @@ export default function Teachers() {
         ...newTeacher,
         teacher_category: newTeacher.teacher_category || null,
         specialty: isNonTeachingStaff(newTeacher.teacher_category) ? null : newTeacher.specialty,
-        email: isNonTeachingStaff(newTeacher.teacher_category) ? null : newTeacher.email,
+        email: shouldShowStaffEmail(newTeacher.teacher_category) ? (newTeacher.email.trim() || null) : null,
         years_of_experience: newTeacher.years_of_experience === '' ? null : Number(newTeacher.years_of_experience),
         date_of_birth: newTeacher.date_of_birth || null,
         gender: newTeacher.gender || null,
@@ -335,7 +342,7 @@ export default function Teachers() {
         </div>}
       </div>
 
-      {canAddTeachers && <p className="-mt-5 text-xs text-slate-500">Import a UTF-8 CSV from the template. Required: name, surname, specialty, email, and phone. Use YYYY-MM-DD for dates.</p>}
+      {canAddTeachers && <p className="-mt-5 text-xs text-slate-500">Import a UTF-8 CSV from the template. Name, surname, staff category, and phone are required. Teaching roles also need specialty and email. Dates accept YYYY-MM-DD or DD-MM-YYYY.</p>}
       {importSuccess && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">{importSuccess}</div>}
       {importError && <div role="alert" className="whitespace-pre-line rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700">{importError}</div>}
 
@@ -429,7 +436,7 @@ export default function Teachers() {
             <div className="mb-6 flex items-center justify-between">
               <div>
                 <h2 id="add-teacher-title" className="text-xl font-bold text-slate-900">Add New Staff</h2>
-        <p className="mt-1 text-xs text-slate-500">A staff ID and joining date are generated automatically. For teaching roles, Staff Email ID and Contact Number are saved with the staff login. The registered mobile number is the temporary password.</p>
+        <p className="mt-1 text-xs text-slate-500">A staff ID and joining date are generated automatically. If a Staff Email ID is provided, it is saved with the staff login. The registered mobile number is the temporary password.</p>
               </div>
               <button type="button" onClick={() => setIsAddModalOpen(false)} aria-label="Close add teacher form" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
             </div>
@@ -451,7 +458,7 @@ export default function Teachers() {
                   ...(isNonTeachingStaff(event.target.value) ? { specialty: '', email: '' } : {}),
                 }))} className={inputClasses}>
                   <option value="">Select staff category</option>
-                  {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                  {teacherCategories.map((category) => <option key={category} value={category}>{displayStaffCategory(category)}</option>)}
                 </select>
               </FormField>
               {!isNewNonTeachingStaff && <FormField label="Subject Specialty"><input required list="teacher-specialties" value={newTeacher.specialty} onChange={(event) => setNewTeacher((current) => ({ ...current, specialty: event.target.value }))} placeholder="e.g. Mathematics" className={inputClasses} /><datalist id="teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>}
@@ -466,7 +473,7 @@ export default function Teachers() {
               </div>
               <FormField label="Address"><textarea rows="3" value={newTeacher.address} onChange={(event) => setNewTeacher((current) => ({ ...current, address: event.target.value }))} placeholder="Residential address" className={inputClasses} /></FormField>
               <FormField label="Aadhaar ID"><input inputMode="numeric" maxLength="12" value={newTeacher.aadhaar_id} onChange={(event) => setNewTeacher((current) => ({ ...current, aadhaar_id: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>
-              {!isNewNonTeachingStaff && <FormField label="Staff Email ID"><input required type="email" value={newTeacher.email} onChange={(event) => setNewTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
+              {shouldShowStaffEmail(newTeacher.teacher_category) && <FormField label="Staff Email ID"><input required={isStaffEmailRequired(newTeacher.teacher_category)} type="email" value={newTeacher.email} onChange={(event) => setNewTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
               <FormField label="Staff Contact Number"><PhoneNumberInput required value={newTeacher.phone} onChange={(phone) => setNewTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Staff contact number" /></FormField>
               <datalist id="teacher-states"><option value="Andhra Pradesh" /><option value="Karnataka" /><option value="Kerala" /><option value="Tamil Nadu" /><option value="Telangana" /></datalist>
               <div className="flex space-x-3 pt-4">
@@ -499,7 +506,7 @@ export default function Teachers() {
               <FormField label="Staff Category (Role)">
                 <select value={editTeacher.teacher_category} onChange={(event) => setEditTeacher((current) => ({ ...current, teacher_category: event.target.value }))} className={inputClasses}>
                   <option value="">Select staff category</option>
-                  {teacherCategories.map((category) => <option key={category} value={category}>{category}</option>)}
+                  {teacherCategories.map((category) => <option key={category} value={category}>{displayStaffCategory(category)}</option>)}
                 </select>
               </FormField>
               {!isEditingNonTeachingStaff && <FormField label="Subject Specialty"><input required list="edit-teacher-specialties" value={editTeacher.specialty} onChange={(event) => setEditTeacher((current) => ({ ...current, specialty: event.target.value }))} className={inputClasses} /><datalist id="edit-teacher-specialties">{suggestedSpecialties.map((specialty) => <option key={specialty} value={specialty} />)}</datalist></FormField>}
@@ -514,7 +521,7 @@ export default function Teachers() {
               </div>
               <FormField label="Address"><textarea rows="3" value={editTeacher.address} onChange={(event) => setEditTeacher((current) => ({ ...current, address: event.target.value }))} placeholder="Residential address" className={inputClasses} /></FormField>
               <FormField label="Aadhaar ID"><input inputMode="numeric" maxLength="12" value={editTeacher.aadhaar_id} onChange={(event) => setEditTeacher((current) => ({ ...current, aadhaar_id: aadhaarDigits(event.target.value) }))} placeholder="12-digit Aadhaar number" className={inputClasses} /></FormField>
-              {!isEditingNonTeachingStaff && <FormField label="Staff Email ID"><input type="email" value={editTeacher.email} onChange={(event) => setEditTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
+              {shouldShowStaffEmail(editTeacher.teacher_category) && <FormField label="Staff Email ID"><input type="email" value={editTeacher.email} onChange={(event) => setEditTeacher((current) => ({ ...current, email: event.target.value }))} placeholder="staff@school.edu" className={inputClasses} /></FormField>}
               <FormField label="Staff Contact Number"><PhoneNumberInput value={editTeacher.phone} onChange={(phone) => setEditTeacher((current) => ({ ...current, phone }))} placeholder="98765 43210" aria-label="Staff contact number" /></FormField>
               <datalist id="edit-teacher-states"><option value="Andhra Pradesh" /><option value="Karnataka" /><option value="Kerala" /><option value="Tamil Nadu" /><option value="Telangana" /></datalist>
               <FormField label="Staff Status"><select value={editTeacher.status} onChange={(event) => setEditTeacher((current) => ({ ...current, status: event.target.value }))} className={inputClasses}>

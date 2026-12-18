@@ -1,6 +1,7 @@
 
-  VITE v8.3.5  ready in 860 ms
+  VITE v8.3.5  ready in 478 ms
 
   ➜  Local:   http://localhost:5173/
   ➜  Network: http://172.21.192.1:5173/    vEthernet (WSL (Hyp…
   ➜  Network: http://192.168.29.107:5173/  Wi-Fi
+3:52:33 pm [vite] (client) hmr update /src/pages/Teachers.jsx, /src/index.css

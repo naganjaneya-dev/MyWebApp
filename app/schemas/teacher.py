@@ -16,6 +16,7 @@ TeacherCategory = Literal[
     "Non Teaching Staff",
     "Support Staff",
 ]
+NON_TEACHING_CATEGORIES = {"Office and Admin", "Non Teaching Staff", "Support Staff"}
 
 
 class TeacherCreate(BaseModel):
@@ -39,7 +40,7 @@ class TeacherCreate(BaseModel):
 
     @model_validator(mode="after")
     def require_teaching_staff_details(self):
-        if self.teacher_category not in {"Non Teaching Staff", "Support Staff"}:
+        if self.teacher_category not in NON_TEACHING_CATEGORIES:
             if not self.specialty:
                 raise ValueError("Subject specialty is required for teaching staff.")
             if not self.email:
@@ -106,7 +107,7 @@ class TeacherUpdate(BaseModel):
 
     @model_validator(mode="after")
     def require_teaching_staff_details(self):
-        if self.teacher_category not in {"Non Teaching Staff", "Support Staff"}:
+        if self.teacher_category not in NON_TEACHING_CATEGORIES:
             if not self.specialty:
                 raise ValueError("Subject specialty is required for teaching staff.")
         return self

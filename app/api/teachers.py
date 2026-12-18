@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -178,7 +178,7 @@ async def import_teachers(
     reader.fieldnames = headers
 
     fields = set(TeacherCreate.model_fields)
-    required_fields = {"name", "surname", "specialty", "email", "phone"}
+    required_fields = {"name", "surname", "teacher_category", "specialty", "email", "phone"}
     missing_fields = sorted(required_fields - set(headers))
     unknown_fields = sorted(set(headers) - fields)
     if missing_fields or unknown_fields:
@@ -192,6 +192,18 @@ async def import_teachers(
     valid_rows = []
     row_errors = []
     seen_emails = set()
+    category_aliases = {
+        "principal": "Principal",
+        "pgt": "PGT Teacher",
+        "pgt teacher": "PGT Teacher",
+        "tgt": "TGT Teacher",
+        "tgt teacher": "TGT Teacher",
+        "prt": "PRT Teacher",
+        "prt teacher": "PRT Teacher",
+        "office and admin": "Office and Admin",
+        "non teaching staff": "Non Teaching Staff",
+        "support staff": "Support Staff",
+    }
     try:
         for row_index, raw_row in enumerate(reader, start=2):
             if row_index > 1001:
@@ -206,6 +218,22 @@ async def import_teachers(
                 key: (str(value).strip() or None) if value is not None else None
                 for key, value in raw_row.items()
             }
+            category = str(values.get("teacher_category") or "").strip()
+            if not category:
+                row_errors.append({"row": row_index, "errors": ["teacher_category is required."]})
+                continue
+            values["teacher_category"] = category_aliases.get(category.casefold(), category)
+
+            date_of_birth = values.get("date_of_birth")
+            if date_of_birth:
+                try:
+                    values["date_of_birth"] = date.fromisoformat(date_of_birth).isoformat()
+                except ValueError:
+                    try:
+                        values["date_of_birth"] = datetime.strptime(date_of_birth, "%d-%m-%Y").date().isoformat()
+                    except ValueError:
+                        pass
+
             gender = str(values.get("gender") or "").strip().lower().replace("-", "_")
             gender_aliases = {
                 "male": "MALE",
