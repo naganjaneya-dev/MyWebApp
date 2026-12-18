@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import date
+import re
+from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -339,13 +340,149 @@ def list_students(
 ):
     school_id = _school_id_for_user(db, current_user)
     require_directory_permission(db, current_user, school_id, "students", "view")
-    if _resequence_current_sections_if_needed(db, school_id):
+    roll_numbers_changed = _resequence_current_sections_if_needed(db, school_id)
+    student_ids_changed = _backfill_missing_student_identifiers(db, school_id)
+    if roll_numbers_changed or student_ids_changed:
         db.commit()
     rows = db.execute(text(_student_select("""
         WHERE s.school_id = :school_id
         ORDER BY s.created_at DESC, s.first_name, s.last_name
     """)), {"school_id": school_id}).mappings().all()
     return rows
+
+
+def _has_student_identifier(value: str | None) -> bool:
+    normalized = str(value or "").strip().casefold()
+    return normalized not in {"", "not assigned", "n/a", "na"}
+
+
+def _lock_student_identifier_generation(db: Session, school_id) -> None:
+    bind = getattr(db, "bind", None)
+    if bind is not None and bind.dialect.name == "postgresql":
+        db.execute(text("""
+            SELECT pg_advisory_xact_lock(hashtext(:lock_key)::bigint)
+        """), {"lock_key": f"student-identifiers:{school_id}"})
+
+
+def _existing_student_identifiers(db: Session, school_id) -> set[str]:
+    identifiers = db.execute(text("""
+        SELECT student_identifier
+        FROM students
+        WHERE school_id = :school_id AND student_identifier IS NOT NULL
+    """), {"school_id": school_id}).scalars().all()
+    return {
+        str(identifier).strip().casefold()
+        for identifier in identifiers
+        if str(identifier or "").strip()
+    }
+
+
+def _next_student_identifier(grade: str, board: str | None, used_identifiers: set[str]) -> str:
+    grade_for_code = re.sub(r"^Grade\s+", "G", str(grade or "").strip(), flags=re.IGNORECASE)
+    grade_code = re.sub(r"[^A-Z0-9]", "", grade_for_code.upper())
+    board_code = re.sub(r"[^A-Z0-9]", "", str(board or "").upper())
+    prefix = grade_code + board_code
+    if not prefix:
+        prefix = "STU"
+
+    identifier_pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$", re.IGNORECASE)
+    largest_sequence = max(
+        (
+            int(match.group(1))
+            for identifier in used_identifiers
+            if (match := identifier_pattern.fullmatch(identifier))
+        ),
+        default=0,
+    )
+    sequence = largest_sequence + 1
+    candidate = f"{prefix}{sequence:04d}"
+    while candidate.casefold() in used_identifiers:
+        sequence += 1
+        candidate = f"{prefix}{sequence:04d}"
+    return candidate
+
+
+def _assign_missing_import_student_identifiers(db: Session, school_id, valid_rows):
+    if not any(not _has_student_identifier(student.student_id) for _row_index, student in valid_rows):
+        return valid_rows
+
+    _lock_student_identifier_generation(db, school_id)
+    used_identifiers = _existing_student_identifiers(db, school_id)
+    used_identifiers.update(
+        str(student.student_id).strip().casefold()
+        for _row_index, student in valid_rows
+        if _has_student_identifier(student.student_id)
+    )
+
+    assigned_rows = []
+    for row_index, student in valid_rows:
+        if _has_student_identifier(student.student_id):
+            assigned_rows.append((row_index, student))
+            continue
+        identifier = _next_student_identifier(student.grade, student.board_of_study, used_identifiers)
+        used_identifiers.add(identifier.casefold())
+        assigned_rows.append((row_index, student.model_copy(update={"student_id": identifier})))
+    return assigned_rows
+
+
+def _backfill_missing_student_identifiers(db: Session, school_id) -> bool:
+    _lock_student_identifier_generation(db, school_id)
+    missing_students = db.execute(text("""
+        SELECT s.id,
+               COALESCE(c.name || '-' || sec.name, '') AS grade,
+               s.board_of_study
+        FROM students s
+        LEFT JOIN LATERAL (
+            SELECT se.section_id
+            FROM student_enrollments se
+            WHERE se.student_id = s.id AND se.school_id = s.school_id
+            ORDER BY (
+                se.academic_year_id = (
+                    SELECT ay.id FROM academic_years ay
+                    WHERE ay.school_id = s.school_id AND ay.is_current = TRUE
+                    LIMIT 1
+                )
+            ) DESC, (se.status = 'ACTIVE') DESC, se.enrollment_date DESC, se.created_at DESC
+            LIMIT 1
+        ) enrollment ON TRUE
+        LEFT JOIN sections sec ON sec.id = enrollment.section_id AND sec.school_id = s.school_id
+        LEFT JOIN classes c ON c.id = sec.class_id AND c.school_id = s.school_id
+        WHERE s.school_id = :school_id
+          AND (
+              s.student_identifier IS NULL
+              OR trim(s.student_identifier) = ''
+              OR lower(trim(s.student_identifier)) IN ('not assigned', 'n/a', 'na')
+          )
+        ORDER BY lower(concat_ws(' ', s.first_name, s.middle_name, s.last_name)), s.id
+    """), {"school_id": school_id}).mappings().all()
+    if not missing_students:
+        return False
+
+    used_identifiers = _existing_student_identifiers(db, school_id)
+    changed = False
+    for student in missing_students:
+        grade = str(student["grade"] or "").strip()
+        if not grade:
+            continue
+        identifier = _next_student_identifier(grade, student["board_of_study"], used_identifiers)
+        result = db.execute(text("""
+            UPDATE students
+            SET student_identifier = :identifier
+            WHERE id = :student_id AND school_id = :school_id
+              AND (
+                  student_identifier IS NULL
+                  OR trim(student_identifier) = ''
+                  OR lower(trim(student_identifier)) IN ('not assigned', 'n/a', 'na')
+              )
+        """), {
+            "identifier": identifier,
+            "student_id": student["id"],
+            "school_id": school_id,
+        })
+        if result.rowcount:
+            used_identifiers.add(identifier.casefold())
+            changed = True
+    return changed
 
 
 def _create_student_record(
@@ -359,6 +496,12 @@ def _create_student_record(
     if school_id is None:
         school_id = _school_id_for_user(db, current_user)
         require_directory_permission(db, current_user, school_id, "students", "add")
+    if commit or not _has_student_identifier(payload.student_id):
+        _lock_student_identifier_generation(db, school_id)
+    if not _has_student_identifier(payload.student_id):
+        used_identifiers = _existing_student_identifiers(db, school_id)
+        identifier = _next_student_identifier(payload.grade, payload.board_of_study, used_identifiers)
+        payload = payload.model_copy(update={"student_id": identifier})
     today = date.today()
     first_name, middle_name, last_name = payload.name, None, payload.surname
     student_name = f"{payload.name} {payload.surname}".strip()
@@ -561,6 +704,8 @@ async def import_students(
         raise HTTPException(status_code=422, detail="The CSV file is empty or has no header row.")
 
     headers = [header.strip().lower() if header else "" for header in reader.fieldnames]
+    while headers and not headers[-1]:
+        headers.pop()
     if len(headers) != len(set(headers)):
         raise HTTPException(status_code=422, detail="The CSV contains duplicate column names.")
     reader.fieldnames = headers
@@ -582,13 +727,27 @@ async def import_students(
     valid_rows = []
     row_errors = []
     seen_emails = set()
+    country_name_aliases = {"india": "IN"}
+    grade_pattern = re.compile(r"(?:Grade\s+(\d{1,2})|(LKG|UKG))\s*-\s*([A-Za-z0-9]{1,10})|(?:\b(\d{1,2})\s*-\s*([A-Za-z0-9]{1,10}))", re.IGNORECASE)
     try:
         for row_index, raw_row in enumerate(reader, start=2):
             if row_index > 1001:
                 raise HTTPException(status_code=413, detail="A CSV import can contain at most 1,000 student rows.")
-            if None in raw_row:
-                row_errors.append({"row": row_index, "errors": ["The row has more values than there are columns."]})
-                continue
+            extra_values = raw_row.pop(None, None)
+            nonempty_extra_values = [str(value).strip() for value in (extra_values or []) if str(value or "").strip()]
+            if nonempty_extra_values:
+                raw_grade = str(raw_row.get("grade") or "").strip()
+                grade_match = grade_pattern.fullmatch(raw_grade)
+                grade_section = (grade_match.group(3) or grade_match.group(5)) if grade_match else None
+                # Some spreadsheet exports append an unnamed section column even though
+                # the grade already contains that section (for example, 1-A, A).
+                if not (
+                    len(nonempty_extra_values) == 1
+                    and grade_section
+                    and nonempty_extra_values[0].casefold() == grade_section.casefold()
+                ):
+                    row_errors.append({"row": row_index, "errors": ["The row has more values than there are columns."]})
+                    continue
             if not any(str(value or "").strip() for value in raw_row.values()):
                 continue
 
@@ -596,6 +755,26 @@ async def import_students(
                 key: (str(value).strip() or None) if value is not None else None
                 for key, value in raw_row.items()
             }
+            grade = str(values.get("grade") or "").strip()
+            grade_match = grade_pattern.fullmatch(grade)
+            if grade_match:
+                if grade_match.group(1):
+                    values["grade"] = f"Grade {int(grade_match.group(1))}-{grade_match.group(3)}"
+                elif grade_match.group(2):
+                    values["grade"] = f"{grade_match.group(2).upper()}-{grade_match.group(3)}"
+                else:
+                    values["grade"] = f"Grade {int(grade_match.group(4))}-{grade_match.group(5)}"
+
+            date_of_birth = values.get("date_of_birth")
+            if date_of_birth:
+                try:
+                    values["date_of_birth"] = date.fromisoformat(date_of_birth).isoformat()
+                except ValueError:
+                    try:
+                        values["date_of_birth"] = datetime.strptime(date_of_birth, "%d-%m-%Y").date().isoformat()
+                    except ValueError:
+                        pass
+
             gender = str(values.get("gender") or "").strip().lower().replace("-", "_")
             gender_aliases = {
                 "male": "MALE",
@@ -608,11 +787,12 @@ async def import_students(
                 values["gender"] = gender_aliases.get(gender, gender.upper())
 
             country = values.get("country")
-            if country and (len(country) != 2 or not country.isalpha()):
-                row_errors.append({"row": row_index, "errors": ["country must be a two-letter country code, such as IN."]})
-                continue
             if country:
-                values["country"] = country.upper()
+                country_code = country_name_aliases.get(country.casefold(), country.upper())
+                if len(country_code) != 2 or not country_code.isalpha():
+                    row_errors.append({"row": row_index, "errors": ["country must be a two-letter country code, such as IN, or the country name India."]})
+                    continue
+                values["country"] = country_code
 
             transfer_certificate = str(values.get("transfer_certificate") or "").strip().lower()
             if transfer_certificate:
@@ -661,6 +841,8 @@ async def import_students(
             status_code=422,
             detail={"message": "Correct the listed rows and upload the CSV again. No students were imported.", "rows": row_errors},
         )
+
+    valid_rows = _assign_missing_import_student_identifiers(db, school_id, valid_rows)
 
     try:
         imported_rows = [

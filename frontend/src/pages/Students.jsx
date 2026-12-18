@@ -425,7 +425,7 @@ export default function Students() {
         </div>}
       </div>
 
-      {canAddStudents && <p className="-mt-5 text-xs text-slate-500">Import a UTF-8 CSV from the template. Include student name, surname, grade (for example, Grade 10-A), email and phone, parent name and email, plus a father or mother contact. Use YYYY-MM-DD for dates.</p>}
+      {canAddStudents && <p className="-mt-5 text-xs text-slate-500">Import a UTF-8 CSV from the template. Include student name, surname, grade (for example, Grade 10-A), email and phone, parent name and email, plus a father or mother contact. Student IDs are assigned automatically when blank. Use YYYY-MM-DD for dates and a two-letter country code such as IN (or India).</p>}
       {importSuccess && <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">{importSuccess}</div>}
       {importError && <div role="alert" className="whitespace-pre-line rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700">{importError}</div>}
 
